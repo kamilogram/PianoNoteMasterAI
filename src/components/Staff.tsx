@@ -125,7 +125,8 @@ export const Staff: React.FC<StaffProps> = React.memo(({
 
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     
-    // Draw active beat highlight behind lines
+    // Draw active beat highlight behind lines - spans full height from top to bottom
+    // so any notes above treble or below bass staff (e.g. high ledger lines or low bass) are fully encompassed
     const activeNotes = notes.filter(n => n.beatIndex === currentBeat);
     if (activeNotes.length > 0) {
       const minX = Math.min(...activeNotes.map(n => n.x));
@@ -135,11 +136,15 @@ export const Staff: React.FC<StaffProps> = React.memo(({
       
       ctx.fillStyle = activeHighlightColor; // theme active selector
       
-      const staffTop = STAFF_PADDING - 50;
-      const staffBottom = BASS_OFFSET + STAFF_PADDING + 4 * LINE_SPACING + 50;
-      const rectHeight = staffBottom - staffTop;
-      
-      ctx.fillRect(centerX - rectWidth / 2, staffTop, rectWidth, rectHeight);
+      const highlightX = centerX - rectWidth / 2;
+      const highlightY = 0;
+      const highlightHeight = canvas.height;
+      const radius = isCompact ? 8 : 12;
+
+      // Rounded column from top to bottom edge
+      ctx.beginPath();
+      ctx.roundRect(highlightX, highlightY, rectWidth, highlightHeight, [radius, radius, radius, radius]);
+      ctx.fill();
     }
     
     const drawClefStaff = (yOffset: number, label: string, clefSymbol: string, clefType: 'treble' | 'bass') => {
