@@ -209,15 +209,12 @@ export const Piano: React.FC<PianoProps> = React.memo(({ onNotePress, activeNote
   const ALL_KEYS = generatedKeys;
   const WHITE_KEYS = ALL_KEYS.filter(k => !k.isBlack);
 
-  const keyHeight = isCompact ? 140 : 176; // 44*4
-  const containerHeight = isCompact ? 150 : 192; // 48*4
-
   return (
     <div 
       ref={containerRef}
-      className={`w-full transition-colors duration-500 ${isDarkMode ? 'bg-zinc-950 border border-zinc-850' : 'bg-neutral-900'} ${isCompact ? 'p-1' : 'p-4'} rounded-2xl shadow-inner overflow-x-auto custom-scrollbar`}
+      className={`w-full transition-colors duration-500 ${isDarkMode ? 'bg-zinc-950 border border-zinc-850' : 'bg-neutral-900'} ${isCompact ? 'p-1' : 'p-1.5 md:p-4'} rounded-2xl shadow-inner overflow-x-auto custom-scrollbar`}
     >
-      <div className={`relative flex min-w-max md:min-w-full mx-auto`} style={{ height: `${containerHeight}px` }}>
+      <div className={`relative flex min-w-max md:min-w-full mx-auto ${isCompact ? 'h-[120px] sm:h-[136px]' : 'h-[152px] md:h-[192px]'}`}>
         {WHITE_KEYS.map((whiteKey, index) => {
           const hasBlackKey = ['C', 'D', 'F', 'G', 'A'].includes(whiteKey.note);
           const showBlackKey = hasBlackKey && index < WHITE_KEYS.length - 1;
@@ -238,15 +235,14 @@ export const Piano: React.FC<PianoProps> = React.memo(({ onNotePress, activeNote
                 status={whiteStatus}
                 onClick={() => onNotePress(whiteKey.name)}
                 isDarkMode={isDarkMode}
-                className={`w-full border rounded-b-lg ${isDarkMode ? 'border-zinc-400' : 'border-neutral-300'}`}
-                style={{ height: `${keyHeight}px` }}
+                className={`w-full border rounded-b-lg ${isCompact ? 'h-[112px] sm:h-[128px]' : 'h-[144px] md:h-[176px]'} ${isDarkMode ? 'border-zinc-400' : 'border-neutral-300'}`}
               >
                 {whiteKey.name === 'C4' && (
-                  <div className="absolute top-4 left-1/2 -translate-x-1/2 flex flex-col items-center gap-0.5 pointer-events-none" title="Środek klawiatury (C4)">
+                  <div className="absolute top-3 md:top-4 left-1/2 -translate-x-1/2 flex flex-col items-center gap-0.5 pointer-events-none" title="Środek klawiatury (C4)">
                     <div className="w-2.5 h-2.5 rounded-full bg-blue-500 ring-4 ring-blue-500/20 shadow-sm" />
                   </div>
                 )}
-                <span className={`absolute bottom-2 left-1/2 -translate-x-1/2 text-[10px] font-bold ${isDarkMode ? 'text-zinc-500' : 'text-neutral-400'}`}>
+                <span className={`absolute bottom-1.5 md:bottom-2 left-1/2 -translate-x-1/2 text-[10px] font-bold ${isDarkMode ? 'text-zinc-500' : 'text-neutral-400'}`}>
                   {whiteKey.octave}
                 </span>
               </KeyButton>
@@ -255,12 +251,9 @@ export const Piano: React.FC<PianoProps> = React.memo(({ onNotePress, activeNote
                 <div
                   className={`absolute z-30 top-0 ${
                     isCompact 
-                      ? 'right-[-11px] md:right-[-13px] w-[22px] md:w-[26px]' 
-                      : 'right-[-14px] md:right-[-16px] w-[28px] md:w-[32px]'
+                      ? 'h-[66px] sm:h-[76px] right-[-11px] md:right-[-13px] w-[22px] md:w-[26px]' 
+                      : 'h-[86px] md:h-[112px] right-[-14px] md:right-[-16px] w-[28px] md:w-[32px]'
                   }`}
-                  style={{
-                    height: `${isCompact ? 80 : 112}px`,
-                  }}
                 >
                   <KeyButton
                     keyName={blackKeyName}
