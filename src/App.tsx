@@ -574,16 +574,6 @@ export default function App() {
   const [currentBeat, setCurrentBeat] = useState(0);
   const [measureId, setMeasureId] = useState(0);
   const [activePianoNotes, setActivePianoNotes] = useState<Map<string, 'hit' | 'miss' | 'wrong-octave' | 'default'>>(new Map());
-  const [feedback, setFeedback] = useState<{ type: 'hit' | 'miss' | 'wrong-octave', id: number, message?: string } | null>(null);
-
-  useEffect(() => {
-    if (feedback) {
-      const timer = setTimeout(() => {
-        setFeedback(null);
-      }, 1500);
-      return () => clearTimeout(timer);
-    }
-  }, [feedback]);
   const [keyChangeAlert, setKeyChangeAlert] = useState<{
     id: number;
     keyName: string;
@@ -597,17 +587,32 @@ export default function App() {
     missingPace?: number | null;
     rankText?: string;
     rankImproved?: boolean;
+    droppedFromPool?: boolean;
+    remainingPoolCount?: number;
     duration?: number;
   } | null>(null);
   const keyChangeAlertRef = useRef<typeof keyChangeAlert>(null);
   useEffect(() => {
     keyChangeAlertRef.current = keyChangeAlert;
   }, [keyChangeAlert]);
+  const [recordsPoolExhaustedSummary, setRecordsPoolExhaustedSummary] = useState<{
+    id: number;
+    lastKeyName?: string;
+    lastPace?: number | null;
+    previousRecordPace?: number | null;
+    totalBeatenCount: number;
+  } | null>(null);
+  const recordsPoolExhaustedSummaryRef = useRef<typeof recordsPoolExhaustedSummary>(null);
+  useEffect(() => {
+    recordsPoolExhaustedSummaryRef.current = recordsPoolExhaustedSummary;
+  }, [recordsPoolExhaustedSummary]);
   const [startRanks, setStartRanks] = useState<Record<string, number | null>>({});
   const startRanksRef = useRef<Record<string, number | null>>({});
   const startScoresRef = useRef<Record<string, number>>({});
   const segmentInitialRecordRef = useRef<number>(0);
   const segmentInitialRankRef = useRef<number | null>(null);
+  const segmentRecordBeatenRef = useRef<boolean>(false);
+  const trainingInitialPoolCountRef = useRef<number>(0);
   const isListeningModeRef = useRef<boolean>(false);
   const [startTime, setStartTime] = useState<string | null>(null);
   const [startDateTime, setStartDateTime] = useState<Date | null>(null);
@@ -979,10 +984,9 @@ export default function App() {
   useEffect(() => {
     startDateTimeRef.current = startDateTime;
     scoreRef.current = score;
-    activeDurationMsRef.current = activeDurationMs;
     isPlayingRef.current = isPlaying;
     correctHitsRef.current = correctHits;
-  }, [startDateTime, score, activeDurationMs, isPlaying, correctHits]);
+  }, [startDateTime, score, isPlaying, correctHits]);
 
   // Screen Wake Lock API to prevent screen dimming/sleeping when listening mode (mic/MIDI) or playing session is active
   useEffect(() => {
@@ -1483,6 +1487,7 @@ export default function App() {
         highScoresRef.current = nextHighScores;
         setHighScores(nextHighScores);
         localStorage.setItem('piano_pace_high_scores', JSON.stringify(nextHighScores));
+        segmentRecordBeatenRef.current = true;
         setSessionBeatenKeys(prev => {
           const next = new Set(prev);
           next.add(activeConfigKey);
@@ -1493,13 +1498,14 @@ export default function App() {
   }, [selectedKeySignature, selectedMaxNotes, selectedAccidentals, ledgerLines]);
 
   const saveSessionToHistory = useCallback(() => {
-    if (!startDateTime) return;
-    const durationMs = activeDurationMs;
+    const startDt = startDateTimeRef.current;
+    if (!startDt) return;
+    const durationMs = activeDurationMsRef.current;
     if (durationMs < 3000) return; // ignore sessions shorter than 3 seconds
     
     const minutes = Math.floor(durationMs / 60000);
     const seconds = Math.floor((durationMs % 60000) / 1000);
-    const formattedDate = startDateTime.toLocaleString('pl-PL', {
+    const formattedDate = startDt.toLocaleString('pl-PL', {
       day: '2-digit',
       month: '2-digit',
       year: 'numeric',
@@ -1508,11 +1514,11 @@ export default function App() {
     });
 
     const newItem: HistoryItem = {
-      id: `${startDateTime.getTime()}_${Date.now()}`,
+      id: `${startDt.getTime()}_${Date.now()}`,
       date: formattedDate,
       minutes,
       seconds,
-      score: score
+      score: scoreRef.current
     };
 
     setHistory(prev => {
@@ -1520,7 +1526,12 @@ export default function App() {
       localStorage.setItem('piano_practice_history', JSON.stringify(updated));
       return updated;
     });
-  }, [startDateTime, score, activeDurationMs]);
+  }, []);
+
+  const saveSessionToHistoryRef = useRef(saveSessionToHistory);
+  useEffect(() => {
+    saveSessionToHistoryRef.current = saveSessionToHistory;
+  }, [saveSessionToHistory]);
 
   useEffect(() => {
     if (!isPlaying) return;
@@ -1541,14 +1552,13 @@ export default function App() {
       lastTime = now;
 
       const isDocumentActive = !document.hidden;
-      const isModalOpen = showHistory || showRecordsModal || Boolean(keyChangeAlert) || showPracticeModeLockDialog || Boolean(melodyCompletionSummary);
+      const isModalOpen = showHistory || showRecordsModal || Boolean(keyChangeAlert) || showPracticeModeLockDialog || Boolean(melodyCompletionSummary) || Boolean(recordsPoolExhaustedSummary);
 
       if (isDocumentActive && !isModalOpen && delta > 0 && delta <= 1500) {
-        setActiveDurationMs(prev => {
-          const nextVal = prev + delta;
-          setElapsedMinutes(Math.floor(nextVal / 60000));
-          return nextVal;
-        });
+        const nextVal = activeDurationMsRef.current + delta;
+        activeDurationMsRef.current = nextVal;
+        const nextMins = Math.floor(nextVal / 60000);
+        setElapsedMinutes(prev => (prev === nextMins ? prev : nextMins));
       }
     }, 200);
 
@@ -1558,7 +1568,7 @@ export default function App() {
       window.removeEventListener('blur', handleResetTime);
       window.removeEventListener('focus', handleResetTime);
     };
-  }, [isPlaying, showHistory, showRecordsModal, keyChangeAlert, showPracticeModeLockDialog]);
+  }, [isPlaying, showHistory, showRecordsModal, keyChangeAlert, showPracticeModeLockDialog, melodyCompletionSummary, recordsPoolExhaustedSummary]);
 
   useEffect(() => {
     localStorage.setItem('piano_note_master_dark_mode', String(isDarkMode));
@@ -1573,6 +1583,7 @@ export default function App() {
     if (!showHistory) {
       setShowClearConfirm(false);
     } else {
+      setActiveDurationMs(activeDurationMsRef.current);
       setHistory(prev => {
         const cleaned = deduplicateHistory(prev);
         if (cleaned.length !== prev.length) {
@@ -2111,12 +2122,66 @@ export default function App() {
     if (isCustomPool) {
       const isNewRun = measuresPlayedRef.current === 0;
       const needsChange = !isNewRun && (segmentMeasuresCompletedRef.current >= rotationInterval);
-      const pool = selectedRecordKeysForTrainingRef.current.filter(k => (highScoresRef.current[k] || 0) > 0);
-      const effectivePool = pool.length > 0 ? pool : selectedRecordKeysForTrainingRef.current;
       const currentConfigKey = `${currentKey}_${currentMaxNotes}_${currentLedger}_${currentAccidentals ? 'acc' : 'noacc'}`;
+
+      let activePoolSource = selectedRecordKeysForTrainingRef.current;
+      let currentPool = activePoolSource.filter(k => (highScoresRef.current[k] || 0) > 0);
+      let effectivePool = currentPool.length > 0 ? currentPool : activePoolSource;
       const isAlreadyInPool = effectivePool.includes(currentConfigKey);
 
       if (needsChange || (isNewRun && !isAlreadyInPool)) {
+        let finishedSummary: ReturnType<typeof createFinishedSegmentSummary> | null = null;
+        let wasRecordBeaten = false;
+
+        if (needsChange) {
+          finishedSummary = createFinishedSegmentSummary(currentKey, currentMaxNotes, currentAccidentals, currentLedger);
+          wasRecordBeaten = finishedSummary.isNewRecord || segmentRecordBeatenRef.current;
+          segmentRecordBeatenRef.current = false;
+
+          if (wasRecordBeaten) {
+            activePoolSource = activePoolSource.filter(k => k !== currentConfigKey);
+            selectedRecordKeysForTrainingRef.current = activePoolSource;
+            setSelectedRecordKeysForTraining(activePoolSource);
+            currentPool = activePoolSource.filter(k => (highScoresRef.current[k] || 0) > 0);
+            effectivePool = currentPool;
+
+            if (effectivePool.length === 0) {
+              setIsPracticeFromRecordsActive(false);
+              isPracticeFromRecordsActiveRef.current = false;
+              saveSessionToHistoryRef.current();
+              setIsPlaying(false);
+              isPlayingRef.current = false;
+              setStartTime(null);
+              setStartDateTime(null);
+              setElapsedMinutes(0);
+              setActiveDurationMs(0);
+              activeDurationMsRef.current = 0;
+              measuresPlayedRef.current = 0;
+              segmentMeasuresCompletedRef.current = 0;
+              setSegmentMeasuresCompleted(0);
+              lastMeasurePaceRef.current = null;
+              setCurrentPace(null);
+              setPaceTrend(null);
+              notesRef.current = [];
+              setNotes([]);
+              setCurrentBeat(0);
+              currentBeatRef.current = 0;
+              setActivePianoNotes(new Map());
+
+              const beatenCount = Math.max(1, trainingInitialPoolCountRef.current);
+              trainingInitialPoolCountRef.current = 0;
+              setRecordsPoolExhaustedSummary({
+                id: Date.now(),
+                lastKeyName: finishedSummary.prevKeyName,
+                lastPace: finishedSummary.prevKeyPace,
+                previousRecordPace: finishedSummary.previousRecordPace,
+                totalBeatenCount: beatenCount,
+              });
+              return;
+            }
+          }
+        }
+
         let nextConfigKeyToApply: string;
         if (effectivePool.length > 1) {
           const differentPool = effectivePool.filter(k => k !== currentConfigKey);
@@ -2132,26 +2197,22 @@ export default function App() {
         const nextAccidentals = parsed.rawAccidentals === 1;
         const nextLedger = parsed.ledgerKey !== undefined ? parsed.ledgerKey : currentLedger;
 
-        if (needsChange) {
-          const finishedKey = currentKey;
-          const finishedMaxNotes = currentMaxNotes;
-          const finishedAccidentals = currentAccidentals;
-          const finishedLedger = currentLedger;
-          const summary = createFinishedSegmentSummary(finishedKey, finishedMaxNotes, finishedAccidentals, finishedLedger);
-
+        if (needsChange && finishedSummary) {
           setKeyChangeAlert({
             id: Date.now(),
             keyName: nextKey,
             maxNotesText: `Maks. nut: ${nextMaxNotes}`,
             accidentalsText: `Znaki: ${nextAccidentals ? 'WŁ' : 'WYŁ'}`,
-            prevKeyName: summary.prevKeyName,
-            prevKeyPace: summary.prevKeyPace,
-            isNewRecord: summary.isNewRecord,
-            wasFirstRecord: summary.wasFirstRecord,
-            previousRecordPace: summary.previousRecordPace,
-            missingPace: summary.missingPace,
-            rankText: summary.rankText,
-            rankImproved: summary.rankImproved,
+            prevKeyName: finishedSummary.prevKeyName,
+            prevKeyPace: finishedSummary.prevKeyPace,
+            isNewRecord: finishedSummary.isNewRecord,
+            wasFirstRecord: finishedSummary.wasFirstRecord,
+            previousRecordPace: finishedSummary.previousRecordPace,
+            missingPace: finishedSummary.missingPace,
+            rankText: finishedSummary.rankText,
+            rankImproved: finishedSummary.rankImproved,
+            droppedFromPool: wasRecordBeaten,
+            remainingPoolCount: effectivePool.length,
           });
         }
 
@@ -2191,6 +2252,7 @@ export default function App() {
         lastMeasurePaceRef.current = null;
         setCurrentPace(null);
         setPaceTrend(null);
+        segmentRecordBeatenRef.current = false;
       }
     } else if (isRandomKey || isRandomNotes || isRandomAccidentals) {
       const isNewRun = measuresPlayedRef.current === 0;
@@ -2506,6 +2568,10 @@ export default function App() {
 
     setIsPracticeFromRecordsActive(true);
     isPracticeFromRecordsActiveRef.current = true;
+    setRecordsPoolExhaustedSummary(null);
+    recordsPoolExhaustedSummaryRef.current = null;
+    segmentRecordBeatenRef.current = false;
+    trainingInitialPoolCountRef.current = pool.length;
     setShowRecordsModal(false);
 
     // Pick first random key from pool
@@ -2777,7 +2843,7 @@ const getPitchClass = (p: string): number | null => {
     
     let status: 'hit' | 'miss' | 'wrong-octave' | 'default' = 'default';
 
-    if (!isPlaying || showHistory || showAudioInputModalRef.current || keyChangeAlertRef.current || melodyCompletionSummaryRef.current) {
+    if (!isPlaying || showHistory || showAudioInputModalRef.current || keyChangeAlertRef.current || melodyCompletionSummaryRef.current || recordsPoolExhaustedSummaryRef.current) {
       setActivePianoNotes(prev => new Map(prev).set(pitch, 'default'));
       setTimeout(() => setActivePianoNotes(prev => {
         const next = new Map(prev);
@@ -2886,17 +2952,6 @@ const getPitchClass = (p: string): number | null => {
         return next;
       });
 
-      if (isListeningModeActive && notesInBeat.length > 1 && newUnplayed.length > 0) {
-        const hitCount = notesInBeat.length - newUnplayed.length;
-        setFeedback({
-          type: 'hit',
-          id: Date.now(),
-          message: `Zaliczone ${hitCount}/${notesInBeat.length} — zagraj brakujące`,
-        });
-      } else {
-        setFeedback({ type: 'hit', id: Date.now(), message: 'Dobrze' });
-      }
-
       if (newUnplayed.length === 0) {
         isLastOfBeat = true;
         const pitchesInThisBeat = new Set(notesRef.current.filter(n => n.beatIndex === beat).map(n => n.actualPitch));
@@ -2955,26 +3010,14 @@ const getPitchClass = (p: string): number | null => {
       if (wrongOctaveNote) {
         status = 'wrong-octave';
         // In listening mode (playing on physical instrument with mic/MIDI), do not deduct points
-        // and do not show wrong-octave feedback cloud
         if (!isListeningModeActive) {
           setScore(s => Math.max(0, s - 3));
-          setFeedback({ 
-            type: 'wrong-octave', 
-            id: Date.now(), 
-            message: 'Inna oktawa' 
-          });
         }
       } else {
         status = 'miss';
-        // In listening mode, do not deduct points for wrong sound or ambient room noise,
-        // and do not show miss feedback cloud
+        // In listening mode, do not deduct points for wrong sound or ambient room noise
         if (!isListeningModeActive) {
           setScore(s => Math.max(0, s - 5));
-          setFeedback({ 
-            type: 'miss', 
-            id: Date.now(), 
-            message: 'Nietrafione' 
-          });
         }
       }
 
@@ -3040,8 +3083,6 @@ const getPitchClass = (p: string): number | null => {
         generateMeasure();
       }
     }
-
-    setFeedback({ type: 'wrong-octave', id: Date.now(), message: 'Pominięto uderzenie' });
   }, [calculateAndSavePace, generateMeasure, finishActiveMelody]);
 
   const handlePianoPressRef = useRef(handlePianoPress);
@@ -3104,6 +3145,9 @@ const getPitchClass = (p: string): number | null => {
     keyChangeAlertRef.current = null;
     setMelodyCompletionSummary(null);
     melodyCompletionSummaryRef.current = null;
+    setRecordsPoolExhaustedSummary(null);
+    recordsPoolExhaustedSummaryRef.current = null;
+    segmentRecordBeatenRef.current = false;
     melodyMeasureIndexRef.current = 0;
     setMelodyMeasureIndex(0);
     melodyMistakesRef.current = 0;
@@ -3166,6 +3210,9 @@ const getPitchClass = (p: string): number | null => {
         lastMeasurePaceRef.current = null;
         setCurrentPace(null);
         setPaceTrend(null);
+        setRecordsPoolExhaustedSummary(null);
+        recordsPoolExhaustedSummaryRef.current = null;
+        segmentRecordBeatenRef.current = false;
         measuresPlayedRef.current = 0;
         if (practiceModeRef.current === 'melody' && activeMelodyRef.current) {
           setMelodyCompletionSummary(null);
@@ -3185,6 +3232,9 @@ const getPitchClass = (p: string): number | null => {
           if (isPracticeFromRecordsActiveRef.current && selectedRecordKeysForTrainingRef.current.length > 0) {
             const pool = selectedRecordKeysForTrainingRef.current.filter(k => (highScoresRef.current[k] || 0) > 0);
             const effectivePool = pool.length > 0 ? pool : selectedRecordKeysForTrainingRef.current;
+            if (trainingInitialPoolCountRef.current === 0) {
+              trainingInitialPoolCountRef.current = effectivePool.length;
+            }
             const currentConfigKey = `${keyToUse}_${maxNotesToUse}_${ledgerToUse}_${accidentalsToUse ? 'acc' : 'noacc'}`;
             const isAlreadyInPool = effectivePool.includes(currentConfigKey);
 
@@ -3905,45 +3955,24 @@ const getPitchClass = (p: string): number | null => {
         <div className={isLandscape ? 'w-full flex-1 min-h-0 flex items-stretch gap-1.5 sm:gap-2 relative' : 'w-full flex-1 min-h-0 flex flex-col'}>
 
         {/* Staff Section */}
-        <section className={`relative flex-1 min-w-0 min-h-0 rounded-xl transition-all duration-500 w-full ${keyChangeAlert ? 'ring-4 ring-amber-400 shadow-[0_0_25px_rgba(245,158,11,0.45)]' : ''}`}>
-          {/* Feedback Pill - inside top edge in landscape so it is never clipped at viewport top */}
-          <AnimatePresence>
-            {feedback && (!(audioInputStatus.isMicActive || audioInputStatus.isMidiConnected) || feedback.type === 'hit') && (
-              <motion.div
-                key={feedback.id}
-                initial={{ opacity: 0, y: -6, scale: 0.9 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: -6, scale: 0.9 }}
-                transition={{ type: 'spring', damping: 20, stiffness: 300 }}
-                className={`absolute ${isLandscape ? 'top-1.5' : '-top-3.5'} left-1/2 -translate-x-1/2 z-30 px-3 py-0.5 rounded-full text-xs font-bold shadow-md border pointer-events-none transition-all flex items-center gap-1.5 whitespace-nowrap ${
-                  feedback.type === 'hit'
-                    ? 'bg-emerald-600 text-white border-emerald-400/50 shadow-emerald-500/20'
-                    : feedback.type === 'wrong-octave'
-                    ? 'bg-amber-500 text-white border-amber-300/50 shadow-amber-500/20'
-                    : 'bg-rose-600 text-white border-rose-400/50 shadow-rose-500/20'
-                }`}
-              >
-                <span>{feedback.message}</span>
-              </motion.div>
-            )}
-          </AnimatePresence>
-
+        <section className={`relative flex-1 min-w-0 min-h-0 rounded-xl transition-shadow duration-300 w-full ${keyChangeAlert ? 'ring-4 ring-amber-400 shadow-[0_0_25px_rgba(245,158,11,0.45)]' : ''}`}>
           {/* Compact Corner Pill in Landscape when side HUD is collapsed */}
           {isLandscape && isLandscapeHudCollapsed && (
-            <div className={`absolute top-1.5 right-1.5 z-30 flex items-center gap-1 px-1.5 py-1 rounded-xl border backdrop-blur-md shadow-md ${
-              isDarkMode ? 'bg-zinc-900/90 border-zinc-700/80 text-zinc-100' : 'bg-white/92 border-neutral-200 text-neutral-900'
+            <div className={`absolute top-1.5 right-1.5 z-30 flex items-center gap-1 px-1.5 py-1 rounded-xl border shadow-md ${
+              isDarkMode ? 'bg-zinc-900/95 border-zinc-700/80 text-zinc-100' : 'bg-white/95 border-neutral-200 text-neutral-900'
             }`}>
               <button
                 type="button"
                 onClick={handleTogglePlayPause}
-                className={`flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                className={`p-1.5 rounded-lg shrink-0 cursor-pointer transition-colors ${
                   isPlaying
                     ? (isDarkMode ? 'bg-zinc-800 text-zinc-200 hover:bg-zinc-700' : 'bg-neutral-200 text-neutral-800 hover:bg-neutral-300')
                     : 'bg-blue-600 text-white hover:bg-blue-700'
                 }`}
+                aria-label={isPlaying ? 'Pauza' : 'Start'}
+                title={isPlaying ? 'Pauza' : 'Start'}
               >
-                {isPlaying ? <Pause size={12} /> : <Play size={12} />}
-                <span>{isPlaying ? 'Pause' : 'Start'}</span>
+                {isPlaying ? <Pause size={13} /> : <Play size={13} />}
               </button>
 
               {isPlaying && (audioInputStatus.isMicActive || audioInputStatus.isMidiConnected) && (
@@ -3993,21 +4022,6 @@ const getPitchClass = (p: string): number | null => {
                 {currentPace !== null && paceTrend === 'up' && <ArrowUp size={10} className="text-emerald-500 stroke-[3]" />}
                 {currentPace !== null && paceTrend === 'down' && <ArrowDown size={10} className="text-rose-500 stroke-[3]" />}
               </span>
-
-              <div className="relative" ref={moreMenuRef}>
-                <button
-                  type="button"
-                  onClick={() => setShowMoreMenu(prev => !prev)}
-                  className={`p-1 rounded-lg cursor-pointer transition-colors ${
-                    isDarkMode ? 'hover:bg-zinc-800 text-zinc-300' : 'hover:bg-neutral-100 text-neutral-600'
-                  }`}
-                  aria-label="Więcej opcji"
-                  title="Więcej opcji"
-                >
-                  <MoreVertical size={13} />
-                </button>
-                {showMoreMenu && renderMoreMenuPopover()}
-              </div>
 
               <button
                 type="button"
@@ -4153,6 +4167,15 @@ const getPitchClass = (p: string): number | null => {
                           </div>
                         )}
                       </div>
+
+                      {keyChangeAlert.droppedFromPool && keyChangeAlert.remainingPoolCount !== undefined && (
+                        <div className="text-[11px] font-semibold text-emerald-300 bg-emerald-950/50 border border-emerald-500/30 rounded-lg px-2.5 py-1 flex items-center justify-between gap-2">
+                          <span>Pakiet wypada z puli po pobiciu rekordu</span>
+                          <span className="font-mono font-black text-emerald-400 shrink-0">
+                            Pozostało: {keyChangeAlert.remainingPoolCount}
+                          </span>
+                        </div>
+                      )}
                     </div>
                   )}
 
@@ -7301,6 +7324,83 @@ const getPitchClass = (p: string): number | null => {
                   }`}
                 >
                   Zostaw włączony
+                </button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+
+        {/* Records Training Pool Exhausted Summary Modal */}
+        {recordsPoolExhaustedSummary && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-xs animate-in fade-in duration-200">
+            <motion.div
+              key={`pool-exhausted-${recordsPoolExhaustedSummary.id}`}
+              initial={{ scale: 0.95, opacity: 0, y: 15 }}
+              animate={{ scale: 1, opacity: 1, y: 0 }}
+              exit={{ scale: 0.95, opacity: 0, y: 15 }}
+              transition={{ type: 'spring', damping: 25, stiffness: 350 }}
+              className={`w-full max-w-md max-h-[90vh] overflow-y-auto rounded-2xl p-5 sm:p-6 shadow-2xl border text-center flex flex-col items-center gap-4 ${
+                isDarkMode ? 'bg-zinc-900 border-emerald-500/40 text-zinc-100 shadow-black/80' : 'bg-white border-emerald-300 text-neutral-900 shadow-neutral-300'
+              }`}
+            >
+              <div className="w-12 h-12 rounded-full bg-emerald-500/20 text-emerald-500 flex items-center justify-center shrink-0 border border-emerald-500/30">
+                <Trophy size={26} />
+              </div>
+
+              <div>
+                <div className="text-[10px] uppercase font-black tracking-wider text-emerald-500 mb-1">
+                  Pula treningowa ukończona
+                </div>
+                <h3 className="text-base sm:text-lg font-black tracking-tight mb-2">
+                  Dla wszystkich wybranych pakietów rekordy prędkości zostały pobite!
+                </h3>
+                <p className={`text-xs sm:text-sm leading-relaxed ${isDarkMode ? 'text-zinc-400' : 'text-neutral-600'}`}>
+                  {recordsPoolExhaustedSummary.totalBeatenCount > 1
+                    ? `Wszystkie ${recordsPoolExhaustedSummary.totalBeatenCount} zaznaczone pakiety zostały zaliczone z nowym rekordem i wypadły z puli.`
+                    : 'Wybrany pakiet został zaliczony z nowym rekordem i wypadł z puli.'}
+                </p>
+              </div>
+
+              {recordsPoolExhaustedSummary.lastKeyName && (
+                <div className={`w-full p-3 rounded-xl border text-left text-xs flex flex-col gap-1.5 ${
+                  isDarkMode ? 'bg-zinc-950/70 border-zinc-800 text-zinc-200' : 'bg-neutral-50 border-neutral-200 text-neutral-800'
+                }`}>
+                  <div className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+                    Ostatni pobity pakiet
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-bold">{recordsPoolExhaustedSummary.lastKeyName}</span>
+                    {recordsPoolExhaustedSummary.lastPace !== undefined && recordsPoolExhaustedSummary.lastPace !== null && (
+                      <strong className="font-mono font-black text-emerald-500">
+                        {recordsPoolExhaustedSummary.lastPace.toFixed(2)} NPM
+                        {recordsPoolExhaustedSummary.previousRecordPace
+                          ? ` (+${(recordsPoolExhaustedSummary.lastPace - recordsPoolExhaustedSummary.previousRecordPace).toFixed(2)})`
+                          : ''}
+                      </strong>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              <div className="flex flex-col sm:flex-row items-center gap-2.5 w-full pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRecordsPoolExhaustedSummary(null);
+                    setShowRecordsModal(true);
+                  }}
+                  className="w-full sm:flex-1 py-2.5 px-4 rounded-xl text-xs font-black bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-black shadow-lg shadow-amber-500/20 transition-all cursor-pointer active:scale-95"
+                >
+                  Wybierz nowe rekordy
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRecordsPoolExhaustedSummary(null)}
+                  className={`w-full sm:flex-1 py-2.5 px-4 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
+                    isDarkMode ? 'border-zinc-700 bg-zinc-800 hover:bg-zinc-700 text-zinc-300' : 'border-neutral-300 bg-neutral-100 hover:bg-neutral-200 text-neutral-700'
+                  }`}
+                >
+                  Zamknij
                 </button>
               </div>
             </motion.div>

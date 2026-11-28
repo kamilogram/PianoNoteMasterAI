@@ -15,18 +15,18 @@ interface KeyButtonProps {
   keyName: string;
   isBlack: boolean;
   status: 'hit' | 'miss' | 'wrong-octave' | 'default' | undefined;
-  onClick: () => void;
+  onNotePress: (note: string) => void;
   isDarkMode: boolean;
   className: string;
   style?: React.CSSProperties;
   children?: React.ReactNode;
 }
 
-const KeyButton: React.FC<KeyButtonProps> = ({
+const KeyButton: React.FC<KeyButtonProps> = React.memo(({
   keyName,
   isBlack,
   status,
-  onClick,
+  onNotePress,
   isDarkMode,
   className,
   style,
@@ -75,7 +75,7 @@ const KeyButton: React.FC<KeyButtonProps> = ({
   return (
     <motion.button
       whileTap={{ scale: isBlack ? 0.95 : 0.98 }}
-      onClick={onClick}
+      onClick={() => onNotePress(keyName)}
       className={`relative overflow-hidden ${className} ${rootBgClass}`}
       style={style}
     >
@@ -129,7 +129,7 @@ const KeyButton: React.FC<KeyButtonProps> = ({
       </div>
     </motion.button>
   );
-};
+});
 
 export const Piano: React.FC<PianoProps> = React.memo(({ onNotePress, activeNotes, ledgerLines, isCompact = false, isDarkMode = false }) => {
   const isKeyboardMode = typeof ledgerLines === 'string' && ledgerLines.startsWith('kb');
@@ -233,7 +233,7 @@ export const Piano: React.FC<PianoProps> = React.memo(({ onNotePress, activeNote
                 keyName={whiteKey.name}
                 isBlack={false}
                 status={whiteStatus}
-                onClick={() => onNotePress(whiteKey.name)}
+                onNotePress={onNotePress}
                 isDarkMode={isDarkMode}
                 className={`w-full border rounded-b-lg ${isCompact ? 'h-[112px] sm:h-[128px]' : 'h-[144px] md:h-[176px]'} ${isDarkMode ? 'border-zinc-400' : 'border-neutral-300'}`}
               >
@@ -259,7 +259,7 @@ export const Piano: React.FC<PianoProps> = React.memo(({ onNotePress, activeNote
                     keyName={blackKeyName}
                     isBlack={true}
                     status={blackStatus}
-                    onClick={() => onNotePress(blackKeyName)}
+                    onNotePress={onNotePress}
                     isDarkMode={isDarkMode}
                     className="w-full h-full rounded-b-md border border-black"
                   />
