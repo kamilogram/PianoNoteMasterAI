@@ -3983,10 +3983,15 @@ const getPitchClass = (p: string): number | null => {
                 )}
               </button>
 
-              <span className={`px-1 text-[11px] font-mono font-bold tabular-nums shrink-0 ${
-                isDarkMode ? 'text-zinc-200' : 'text-neutral-800'
-              }`}>
-                {score}
+              <span
+                className={`px-1 inline-flex items-center gap-0.5 text-[11px] font-mono font-bold tabular-nums shrink-0 ${
+                  isDarkMode ? 'text-zinc-200' : 'text-neutral-800'
+                }`}
+                title={currentPace !== null ? `Aktualne tempo: ${currentPace.toFixed(1)} NPM` : 'Aktualne tempo (NPM)'}
+              >
+                <span>{currentPace !== null ? currentPace.toFixed(1) : '—'}</span>
+                {currentPace !== null && paceTrend === 'up' && <ArrowUp size={10} className="text-emerald-500 stroke-[3]" />}
+                {currentPace !== null && paceTrend === 'down' && <ArrowDown size={10} className="text-rose-500 stroke-[3]" />}
               </span>
 
               <div className="relative" ref={moreMenuRef}>
