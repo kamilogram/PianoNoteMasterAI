@@ -8,9 +8,10 @@ import { motion, AnimatePresence } from 'motion/react';
 import { Piano } from './components/Piano';
 import { Staff } from './components/Staff';
 import { audioService } from './services/audioService';
-import { audioInputService, AudioInputStatus } from './services/audioInputService';
-import { MELODIES, ALL_MELODY_KEYS, MelodyDefinition, MelodyDifficulty, MelodyKeySignature, compileMelodyMeasure, countMelodyTotalNotes, getMelodyEffectiveUsesAccidentals } from './data/melodies';
-import { Play, Pause, RotateCcw, Settings, Music, Trophy, Clock, Sun, Moon, Volume2, VolumeX, TrendingUp, History, Calendar, Trash2, X, SlidersHorizontal, Plus, ChevronDown, ChevronUp, Mic, MicOff, Radio, SkipForward, Lightbulb, HelpCircle, Info, CheckCircle2, Download, Smartphone, Laptop, Wifi, WifiOff, ArrowUp, ArrowDown, ArrowRight, Target, CheckSquare, Square, Filter, FilterX, MoreVertical, ListMusic, RotateCw } from 'lucide-react';
+import { audioInputService, AudioInputStatus, AudioInputSource, MicCalibrationConfig, DEFAULT_MIC_CALIBRATION, MIC_CALIBRATION_PRESETS, LearnCalibrationReport } from './services/audioInputService';
+import { MELODIES, ALL_MELODY_KEYS, MelodyDefinition, MelodyDifficulty, MelodyKeySignature, CompiledMelodyRest, NoteDuration, compileMelodyMeasureWithRests, countMelodyTotalNotes, getMelodyEffectiveUsesAccidentals } from './data/melodies';
+import { parseMidiArrayBuffer, buildMelodyFromParsedMidi, ParsedMidiData, MidiQuantizeGrid, MidiHandSplitMode } from './services/midiFileParser';
+import { Play, Pause, RotateCcw, Settings, Music, Trophy, Clock, Sun, Moon, Volume2, VolumeX, TrendingUp, History, Calendar, Trash2, X, SlidersHorizontal, Plus, ChevronDown, ChevronUp, Mic, MicOff, Radio, SkipForward, Lightbulb, HelpCircle, Info, CheckCircle2, Download, Smartphone, Laptop, Wifi, WifiOff, ArrowUp, ArrowDown, ArrowRight, Target, CheckSquare, Square, Filter, FilterX, MoreVertical, ListMusic, RotateCw, Sparkles, Upload, PanelRightClose, PanelRightOpen } from 'lucide-react';
 
 interface Note {
   id: number;
@@ -22,6 +23,9 @@ interface Note {
   isMissed?: boolean;
   isHit?: boolean;
   accidental?: '♯' | '♭' | '♮' | null;
+  duration?: NoteDuration;
+  dotted?: boolean;
+  offsetBeats?: number;
 }
 
 interface HistoryItem {
@@ -565,6 +569,8 @@ export default function App() {
   const measuresPlayedRef = useRef<number>(0);
   const [score, setScore] = useState(0);
   const [notes, setNotes] = useState<Note[]>([]);
+  const [measureRests, setMeasureRests] = useState<CompiledMelodyRest[]>([]);
+  const [measureHasExplicitRests, setMeasureHasExplicitRests] = useState<boolean>(false);
   const [currentBeat, setCurrentBeat] = useState(0);
   const [measureId, setMeasureId] = useState(0);
   const [activePianoNotes, setActivePianoNotes] = useState<Map<string, 'hit' | 'miss' | 'wrong-octave' | 'default'>>(new Map());
@@ -660,11 +666,38 @@ export default function App() {
     midiDeviceName: null,
     isMicActive: false,
     detectedPitch: null,
+    detectedPitches: [],
     detectedFrequency: null,
     volumeLevel: 0,
+    currentRms: 0,
+    currentPeakDb: -100,
+    isCalibratingNoise: false,
+    calibrationProgress: 0,
+    isCapturingSample: false,
+    captureStage: 'idle',
+    captureProgress: 0,
     micError: null
   });
+  const [micCalibration, setMicCalibration] = useState<MicCalibrationConfig>(() => audioInputService.getMicCalibration());
+  const [showMicCalibrationPanel, setShowMicCalibrationPanel] = useState<boolean>(true);
+  const [noiseCalibMessage, setNoiseCalibMessage] = useState<string | null>(null);
   const [showAudioInputModal, setShowAudioInputModal] = useState<boolean>(false);
+  const showAudioInputModalRef = useRef<boolean>(false);
+  useEffect(() => {
+    showAudioInputModalRef.current = showAudioInputModal;
+    if (!showAudioInputModal) {
+      audioInputService.cancelSampleCapture();
+    }
+  }, [showAudioInputModal]);
+
+  // Interactive Guided Instrument & Chord Learning Calibration Wizard state
+  const [calibrationWizardMode, setCalibrationWizardMode] = useState<'guided' | 'custom'>('guided');
+  const [guidedStepIdx, setGuidedStepIdx] = useState<number>(0);
+  const [guidedBassPitch, setGuidedBassPitch] = useState<'C3' | 'C2'>('C3');
+  const [customTargetPitches, setCustomTargetPitches] = useState<string[]>(['C4', 'E4', 'G4']);
+  const [customPickerOctave, setCustomPickerOctave] = useState<number>(4);
+  const [learnReport, setLearnReport] = useState<LearnCalibrationReport | null>(null);
+  const [learnStatusMessage, setLearnStatusMessage] = useState<string | null>(null);
   const [showSettingsModal, setShowSettingsModal] = useState<boolean>(false);
   const [settingsModalTab, setSettingsModalTab] = useState<'random' | 'melodies'>('random');
   const [showMoreMenu, setShowMoreMenu] = useState<boolean>(false);
@@ -680,9 +713,42 @@ export default function App() {
     localStorage.setItem('piano_practice_mode', practiceMode);
   }, [practiceMode]);
 
+  const [importedMelodies, setImportedMelodies] = useState<MelodyDefinition[]>(() => {
+    try {
+      const saved = localStorage.getItem('piano_imported_melodies');
+      if (!saved) return [];
+      const parsed = JSON.parse(saved);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem('piano_imported_melodies', JSON.stringify(importedMelodies));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [importedMelodies]);
+
+  const allMelodies = useMemo<MelodyDefinition[]>(() => {
+    return [...importedMelodies, ...MELODIES];
+  }, [importedMelodies]);
+  const allMelodiesRef = useRef<MelodyDefinition[]>(allMelodies);
+  useEffect(() => {
+    allMelodiesRef.current = allMelodies;
+  }, [allMelodies]);
+
   const [selectedMelodyId, setSelectedMelodyId] = useState<string>(() => {
     const saved = localStorage.getItem('piano_selected_melody_id');
-    return saved && MELODIES.some(m => m.id === saved) ? saved : MELODIES[0].id;
+    try {
+      const importedRaw = localStorage.getItem('piano_imported_melodies');
+      const importedList: MelodyDefinition[] = importedRaw ? JSON.parse(importedRaw) : [];
+      const combined = [...(Array.isArray(importedList) ? importedList : []), ...MELODIES];
+      return saved && combined.some(m => m.id === saved) ? saved : MELODIES[0].id;
+    } catch {
+      return saved && MELODIES.some(m => m.id === saved) ? saved : MELODIES[0].id;
+    }
   });
   useEffect(() => {
     localStorage.setItem('piano_selected_melody_id', selectedMelodyId);
@@ -690,12 +756,37 @@ export default function App() {
 
   const activeMelody = useMemo<MelodyDefinition | null>(() => {
     if (practiceMode !== 'melody') return null;
-    return MELODIES.find(m => m.id === selectedMelodyId) || MELODIES[0];
-  }, [practiceMode, selectedMelodyId]);
+    return allMelodies.find(m => m.id === selectedMelodyId) || allMelodies[0] || MELODIES[0];
+  }, [practiceMode, selectedMelodyId, allMelodies]);
   const activeMelodyRef = useRef<MelodyDefinition | null>(activeMelody);
   useEffect(() => {
     activeMelodyRef.current = activeMelody;
   }, [activeMelody]);
+
+  // MIDI File Import state
+  const midiFileInputRef = useRef<HTMLInputElement>(null);
+  const [midiImportError, setMidiImportError] = useState<string | null>(null);
+  const [midiPreviewParsed, setMidiPreviewParsed] = useState<ParsedMidiData | null>(null);
+  const [midiImportTitle, setMidiImportTitle] = useState<string>('');
+  const [midiImportKey, setMidiImportKey] = useState<MelodyKeySignature>('C Major');
+  const [midiImportGrid, setMidiImportGrid] = useState<MidiQuantizeGrid>('1/8');
+  const [midiImportSplit, setMidiImportSplit] = useState<MidiHandSplitMode>('auto');
+  const [midiImportTrackIndices, setMidiImportTrackIndices] = useState<number[]>([]);
+
+  const midiPreviewBuilt = useMemo(() => {
+    if (!midiPreviewParsed) return null;
+    try {
+      return buildMelodyFromParsedMidi(midiPreviewParsed, {
+        title: midiImportTitle,
+        keySignature: midiImportKey,
+        quantizeGrid: midiImportGrid,
+        handSplitMode: midiImportSplit,
+        includedTrackIndices: midiImportTrackIndices,
+      });
+    } catch {
+      return null;
+    }
+  }, [midiPreviewParsed, midiImportTitle, midiImportKey, midiImportGrid, midiImportSplit, midiImportTrackIndices]);
 
   const [melodyKeyOverrides, setMelodyKeyOverrides] = useState<Record<string, MelodyKeySignature>>(() => {
     try {
@@ -984,6 +1075,13 @@ export default function App() {
   }, []);
 
   const [isCompact, setIsCompact] = useState(false);
+  const [isLandscape, setIsLandscape] = useState(false);
+  const [isLandscapeHudCollapsed, setIsLandscapeHudCollapsed] = useState<boolean>(() => {
+    return localStorage.getItem('piano_landscape_hud_collapsed') === 'true';
+  });
+  useEffect(() => {
+    localStorage.setItem('piano_landscape_hud_collapsed', String(isLandscapeHudCollapsed));
+  }, [isLandscapeHudCollapsed]);
   const [soundEnabled, setSoundEnabled] = useState<boolean>(() => {
     const saved = localStorage.getItem('piano_sound_enabled');
     return saved !== null ? saved === 'true' : true;
@@ -1196,6 +1294,11 @@ export default function App() {
   const deselectFilteredRecordsForTraining = useCallback(() => {
     const visibleKeySet = new Set(filteredRecords.map(([k]) => k));
     setSelectedRecordKeysForTraining(prev => prev.filter(k => !visibleKeySet.has(k)));
+  }, [filteredRecords]);
+
+  const selectTopRecordsForTraining = useCallback((count: number) => {
+    const topKeys = filteredRecords.slice(0, count).map(([k]) => k);
+    setSelectedRecordKeysForTraining(topKeys);
   }, [filteredRecords]);
 
   const currentConfigRank = useMemo(() => {
@@ -1505,19 +1608,28 @@ export default function App() {
   // Tracks strokeId used per sounding pitch to ensure ONE physical strike cannot credit consecutive beats with the same note
   const lastHitStrokeIdByPitchRef = useRef<Map<string, number>>(new Map());
   // Tracks info of the immediately completed beat and when the transition occurred
-  const lastCompletedBeatInfoRef = useRef<{ beat: number; pitches: Set<string>; completedAt: number }>({
+  const lastCompletedBeatInfoRef = useRef<{ beat: number; pitches: Set<string>; completedAt: number; completionStrokeId: number | null }>({
     beat: -1,
     pitches: new Set(),
-    completedAt: 0
+    completedAt: 0,
+    completionStrokeId: null
   });
   const beatActivatedAtRef = useRef<number>(Date.now());
 
   useEffect(() => {
-    const mql = window.matchMedia('(min-width: 768px) and (orientation: landscape), (max-height: 540px) and (orientation: landscape)');
-    const checkCompact = (e: MediaQueryList | MediaQueryListEvent) => setIsCompact(e.matches);
-    checkCompact(mql);
-    mql.addEventListener('change', checkCompact);
-    return () => mql.removeEventListener('change', checkCompact);
+    const compactMql = window.matchMedia('(min-width: 768px) and (orientation: landscape), (max-height: 540px) and (orientation: landscape)');
+    const landscapeMql = window.matchMedia('(orientation: landscape) and (min-width: 560px)');
+    const checkViewport = () => {
+      setIsCompact(compactMql.matches);
+      setIsLandscape(landscapeMql.matches);
+    };
+    checkViewport();
+    compactMql.addEventListener('change', checkViewport);
+    landscapeMql.addEventListener('change', checkViewport);
+    return () => {
+      compactMql.removeEventListener('change', checkViewport);
+      landscapeMql.removeEventListener('change', checkViewport);
+    };
   }, []);
 
   const createFinishedSegmentSummary = useCallback((
@@ -1967,17 +2079,16 @@ export default function App() {
       activeUseAccidentalsRef.current = effectiveAcc;
       setActiveUseAccidentals(effectiveAcc);
 
-      const compiledNotes = compileMelodyMeasure(melody, safeIdx, targetKey);
-      notesRef.current = compiledNotes;
+      const compiled = compileMelodyMeasureWithRests(melody, safeIdx, targetKey);
+      notesRef.current = compiled.notes;
       currentBeatRef.current = 0;
-      setNotes(compiledNotes);
+      setNotes(compiled.notes);
+      setMeasureRests(compiled.rests);
+      setMeasureHasExplicitRests(compiled.hasExplicitRests);
       setCurrentBeat(0);
       setMeasureId(id => id + 1);
       setActivePianoNotes(new Map());
       lastPressBeatRef.current = 0;
-      lastHitPitchesRef.current.clear();
-      lastHitStrokeIdByPitchRef.current.clear();
-      lastCompletedBeatInfoRef.current = { beat: -1, pitches: new Set(), completedAt: 0 };
       beatActivatedAtRef.current = Date.now();
       return;
     }
@@ -2375,13 +2486,12 @@ export default function App() {
     notesRef.current = newNotes;
     currentBeatRef.current = 0;
     setNotes(notesRef.current);
+    setMeasureRests([]);
+    setMeasureHasExplicitRests(false);
     setCurrentBeat(0);
     setMeasureId(id => id + 1);
     setActivePianoNotes(new Map());
     lastPressBeatRef.current = 0;
-    lastHitPitchesRef.current.clear();
-    lastHitStrokeIdByPitchRef.current.clear();
-    lastCompletedBeatInfoRef.current = { beat: -1, pitches: new Set(), completedAt: 0 };
     beatActivatedAtRef.current = Date.now();
   }, [createFinishedSegmentSummary, selectedKeySignature, selectedMaxNotes, selectedAccidentals, ledgerLines]);
 
@@ -2522,7 +2632,7 @@ const getPitchClass = (p: string): number | null => {
   }, [saveSessionToHistory]);
 
   const handleSelectMelody = useCallback((melodyId: string, autoStart = false) => {
-    const melody = MELODIES.find(m => m.id === melodyId) || MELODIES[0];
+    const melody = allMelodiesRef.current.find(m => m.id === melodyId) || allMelodiesRef.current[0] || MELODIES[0];
 
     setIsPracticeFromRecordsActive(false);
     isPracticeFromRecordsActiveRef.current = false;
@@ -2571,7 +2681,7 @@ const getPitchClass = (p: string): number | null => {
   }, [generateMeasure]);
 
   const handleChangeMelodyKey = useCallback((melodyId: string, newKey: MelodyKeySignature) => {
-    const melody = MELODIES.find(m => m.id === melodyId);
+    const melody = allMelodiesRef.current.find(m => m.id === melodyId);
     if (!melody) return;
 
     const nextOverrides = { ...melodyKeyOverridesRef.current };
@@ -2656,14 +2766,14 @@ const getPitchClass = (p: string): number | null => {
     setActivePianoNotes(new Map());
   }, [selectedKeySignature, selectedMaxNotes, selectedAccidentals]);
 
-  const handlePianoPress = useCallback((pitch: string, isFromAudioInput = false, strokeId?: number, isNewAttack = false) => {
+  const handlePianoPress = useCallback((pitch: string, isFromAudioInput = false, strokeId?: number, isNewAttack = false, source?: AudioInputSource) => {
     if (soundEnabled) {
       audioService.playNote(pitch);
     }
     
     let status: 'hit' | 'miss' | 'wrong-octave' | 'default' = 'default';
 
-    if (!isPlaying || showHistory || keyChangeAlertRef.current || melodyCompletionSummaryRef.current) {
+    if (!isPlaying || showHistory || showAudioInputModalRef.current || keyChangeAlertRef.current || melodyCompletionSummaryRef.current) {
       setActivePianoNotes(prev => new Map(prev).set(pitch, 'default'));
       setTimeout(() => setActivePianoNotes(prev => {
         const next = new Map(prev);
@@ -2699,21 +2809,35 @@ const getPitchClass = (p: string): number | null => {
 
     let isLastOfBeat = false;
     const isListeningModeActive = isFromAudioInput || isListeningModeRef.current || audioInputStatus.isMicActive || audioInputStatus.isMidiConnected;
+    const isMicEvent = isFromAudioInput && source !== 'midi';
 
-    // Protection against acoustic bleed on consecutive beats with the same sounding pitch:
-    // If the immediately preceding beat contained the exact same sounding pitch (actualPitch, e.g. C4),
-    // regardless of which staff/clef it is placed on, prevent lingering acoustic reverberation from auto-clearing this beat.
+    // Guard against acoustic/frame overflow immediately after completing the previous beat:
+    // 1. A note from the exact same physical strokeId that completed the previous beat cannot also credit the next beat.
+    // 2. For microphone input, ignore echoes/late FFT partials arriving within 210ms of beat transition.
+    if (isFromAudioInput) {
+      if (
+        strokeId !== undefined &&
+        lastCompletedBeatInfoRef.current.completionStrokeId !== null &&
+        strokeId <= lastCompletedBeatInfoRef.current.completionStrokeId
+      ) {
+        return;
+      }
+
+      const timeSinceBeatActivated = Date.now() - beatActivatedAtRef.current;
+      if (isMicEvent && timeSinceBeatActivated < 210) {
+        return;
+      }
+    }
+
+    // Protection against acoustic bleed on consecutive beats with the same sounding pitch
+    // (works across both beat-to-beat AND measure-to-measure transitions):
     if (matchingNote && isListeningModeActive) {
-      const isRepeatedFromPrevBeat = (
-        lastCompletedBeatInfoRef.current.beat === beat - 1 &&
-        lastCompletedBeatInfoRef.current.pitches.has(matchingNote.actualPitch)
-      ) || (
-        beat > 0 && currentNotes.some(n => n.beatIndex === beat - 1 && n.actualPitch === matchingNote.actualPitch)
-      );
+      const isRepeatedFromPrevBeat =
+        lastCompletedBeatInfoRef.current.pitches.has(matchingNote.actualPitch) ||
+        (beat > 0 && currentNotes.some(n => n.beatIndex === beat - 1 && n.actualPitch === matchingNote.actualPitch));
 
       if (isRepeatedFromPrevBeat) {
-        // 1. One physical strike cannot credit two beats:
-        // If this event has a strokeId, it MUST be strictly greater than the strokeId used to hit this pitch in the previous beat!
+        // 1. One physical strike cannot credit two beats
         if (strokeId !== undefined) {
           const prevStrokeId = lastHitStrokeIdByPitchRef.current.get(matchingNote.actualPitch);
           if (prevStrokeId !== undefined && strokeId <= prevStrokeId) {
@@ -2721,21 +2845,19 @@ const getPitchClass = (p: string): number | null => {
           }
         }
 
-        // 2. Minimum interval between consecutive physical strikes of the exact same pitch:
-        // A human pianist takes at least 350ms between repeated strikes. Any event earlier is lingering acoustic resonance.
+        // 2. Minimum interval between consecutive physical strikes of the exact same pitch
         const prevHitInfo = lastHitPitchesRef.current.get(matchingNote.actualPitch);
         if (prevHitInfo) {
           const elapsed = Date.now() - prevHitInfo.time;
-          if (elapsed < 350) {
-            return; // Reject: acoustic reverberation within 350ms
+          if (elapsed < 420) {
+            return; // Reject: acoustic reverberation within 420ms
           }
         }
 
-        // 3. Beat transition guard:
-        // When entering a new beat with the same pitch, lingering audio from the boundary cannot trigger it
+        // 3. Beat transition guard for non-attack bleed
         const timeSinceBeatActivated = Date.now() - beatActivatedAtRef.current;
-        if (timeSinceBeatActivated < 200 && isFromAudioInput && !isNewAttack) {
-          return; // Reject: bleed right at beat transition boundary
+        if (timeSinceBeatActivated < 250 && isFromAudioInput && !isNewAttack) {
+          return;
         }
       }
     }
@@ -2746,30 +2868,45 @@ const getPitchClass = (p: string): number | null => {
       if (strokeId !== undefined) {
         lastHitStrokeIdByPitchRef.current.set(matchingNote.actualPitch, strokeId);
       }
+
+      notesRef.current = currentNotes.map(n =>
+        n.id === matchingNote.id ? { ...n, isHit: true } : n
+      );
+
+      const newUnplayed = notesRef.current.filter(n => n.beatIndex === beat && !n.isHit);
+
       setScore(s => s + 10);
       setCorrectHits(c => {
         const next = c + 1;
         correctHitsRef.current = next;
         return next;
       });
-      setFeedback({ type: 'hit', id: Date.now(), message: 'Dobrze' });
 
-      notesRef.current = currentNotes.map(n => 
-        n.id === matchingNote.id ? { ...n, isHit: true } : n
-      );
-      
-      const newUnplayed = notesRef.current.filter(n => n.beatIndex === beat && !n.isHit);
-      
+      if (isListeningModeActive && notesInBeat.length > 1 && newUnplayed.length > 0) {
+        const hitCount = notesInBeat.length - newUnplayed.length;
+        setFeedback({
+          type: 'hit',
+          id: Date.now(),
+          message: `Zaliczone ${hitCount}/${notesInBeat.length} — zagraj brakujące`,
+        });
+      } else {
+        setFeedback({ type: 'hit', id: Date.now(), message: 'Dobrze' });
+      }
+
       if (newUnplayed.length === 0) {
         isLastOfBeat = true;
         const pitchesInThisBeat = new Set(notesRef.current.filter(n => n.beatIndex === beat).map(n => n.actualPitch));
         lastCompletedBeatInfoRef.current = {
           beat,
           pitches: pitchesInThisBeat,
-          completedAt: Date.now()
+          completedAt: Date.now(),
+          completionStrokeId: strokeId ?? null
         };
         beatActivatedAtRef.current = Date.now();
-        if (beat < 3) {
+        const maxBeatInMeasure = notesRef.current.length > 0
+          ? Math.max(...notesRef.current.map(n => n.beatIndex))
+          : 3;
+        if (beat < maxBeatInMeasure) {
           currentBeatRef.current = beat + 1;
           setCurrentBeat(beat + 1);
         } else {
@@ -2790,7 +2927,7 @@ const getPitchClass = (p: string): number | null => {
             }
           }, 500);
         }
-        
+
         // Clear piano keys shortly after beat completes
         setTimeout(() => {
           setActivePianoNotes(new Map());
@@ -2878,7 +3015,11 @@ const getPitchClass = (p: string): number | null => {
     setActivePianoNotes(new Map());
     wrongPitchesInCurrentBeatRef.current = { beat: beat + 1, pitches: new Set() };
 
-    if (beat < 3) {
+    const maxBeatInMeasure = notesRef.current.length > 0
+      ? Math.max(...notesRef.current.map(n => n.beatIndex))
+      : 3;
+    if (beat < maxBeatInMeasure) {
+      beatActivatedAtRef.current = Date.now();
       currentBeatRef.current = beat + 1;
       setCurrentBeat(beat + 1);
     } else {
@@ -2911,12 +3052,15 @@ const getPitchClass = (p: string): number | null => {
 
   useEffect(() => {
     audioInputService.setCallbacks(
-      (pitch, strokeId, isNewAttack) => {
+      (pitch, strokeId, isNewAttack, source) => {
         const calibratedPitch = remapPitchRef.current(pitch);
-        handlePianoPressRef.current(calibratedPitch, true, strokeId, isNewAttack);
+        handlePianoPressRef.current(calibratedPitch, true, strokeId, isNewAttack, source);
       },
       (status) => {
         setAudioInputStatus(status);
+      },
+      (config) => {
+        setMicCalibration(config);
       }
     );
 
@@ -2940,7 +3084,7 @@ const getPitchClass = (p: string): number | null => {
     lastPressBeatRef.current = 0;
     lastHitPitchesRef.current.clear();
     lastHitStrokeIdByPitchRef.current.clear();
-    lastCompletedBeatInfoRef.current = { beat: -1, pitches: new Set(), completedAt: 0 };
+    lastCompletedBeatInfoRef.current = { beat: -1, pitches: new Set(), completedAt: 0, completionStrokeId: null };
     beatActivatedAtRef.current = Date.now();
     measuresPlayedRef.current = 0;
     setCorrectHits(0);
@@ -2974,8 +3118,296 @@ const getPitchClass = (p: string): number | null => {
   const activeMinutes = Math.floor(activeDurationMs / 60000);
   const activeSeconds = Math.floor((activeDurationMs % 60000) / 1000);
 
+  const handleTogglePlayPause = () => {
+    if (isPlaying) {
+      saveSessionToHistory();
+      setStartTime(null);
+      setStartDateTime(null);
+      setElapsedMinutes(0);
+      setActiveDurationMs(0);
+      activeDurationMsRef.current = 0;
+    } else {
+      if (!startTime) {
+        const now = new Date();
+        setStartTime(now.toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
+        setStartDateTime(now);
+        setElapsedMinutes(0);
+        setActiveDurationMs(0);
+        activeDurationMsRef.current = 0;
+        setCorrectHits(0);
+        correctHitsRef.current = 0;
+        segmentStartHitsRef.current = 0;
+        segmentStartDurationMsRef.current = 0;
+        segmentMeasuresCompletedRef.current = 0;
+        setSegmentMeasuresCompleted(0);
+        lastMeasurePaceRef.current = null;
+        setCurrentPace(null);
+        setPaceTrend(null);
+        measuresPlayedRef.current = 0;
+        if (practiceModeRef.current === 'melody' && activeMelodyRef.current) {
+          setMelodyCompletionSummary(null);
+          melodyCompletionSummaryRef.current = null;
+          melodyMistakesRef.current = 0;
+          if (notesRef.current.length === 0 || melodyMeasureIndexRef.current >= activeMelodyRef.current.measures.length) {
+            melodyMeasureIndexRef.current = 0;
+            setMelodyMeasureIndex(0);
+            generateMeasure(0);
+          }
+        } else {
+          let keyToUse = isPracticeFromRecordsActiveRef.current ? activeKeySignatureRef.current : (selectedKeySignature === 'Random' ? activeKeySignatureRef.current : selectedKeySignature);
+          let maxNotesToUse = isPracticeFromRecordsActiveRef.current ? activeMaxNotesRef.current : (selectedMaxNotes === 'Random' ? activeMaxNotesRef.current : selectedMaxNotes);
+          let accidentalsToUse = isPracticeFromRecordsActiveRef.current ? activeUseAccidentalsRef.current : (selectedAccidentals === 'Random' ? activeUseAccidentalsRef.current : selectedAccidentals);
+          let ledgerToUse = activeLedgerLinesRef.current;
+
+          if (isPracticeFromRecordsActiveRef.current && selectedRecordKeysForTrainingRef.current.length > 0) {
+            const pool = selectedRecordKeysForTrainingRef.current.filter(k => (highScoresRef.current[k] || 0) > 0);
+            const effectivePool = pool.length > 0 ? pool : selectedRecordKeysForTrainingRef.current;
+            const currentConfigKey = `${keyToUse}_${maxNotesToUse}_${ledgerToUse}_${accidentalsToUse ? 'acc' : 'noacc'}`;
+            const isAlreadyInPool = effectivePool.includes(currentConfigKey);
+
+            if ((!isAlreadyInPool || notesRef.current.length === 0) && effectivePool.length > 0) {
+              const chosen = effectivePool[Math.floor(Math.random() * effectivePool.length)];
+              const parsed = parseConfigKey(chosen);
+              if (parsed) {
+                if (KEY_SIGNATURES[parsed.keySignature as keyof typeof KEY_SIGNATURES]) {
+                  keyToUse = parsed.keySignature as keyof typeof KEY_SIGNATURES;
+                  activeKeySignatureRef.current = keyToUse;
+                  setActiveKeySignature(keyToUse);
+                  setSelectedKeySignature(keyToUse);
+                }
+                maxNotesToUse = parsed.rawNotes;
+                activeMaxNotesRef.current = maxNotesToUse;
+                setActiveMaxNotes(maxNotesToUse);
+                setSelectedMaxNotes(maxNotesToUse);
+                accidentalsToUse = parsed.rawAccidentals === 1;
+                activeUseAccidentalsRef.current = accidentalsToUse;
+                setActiveUseAccidentals(accidentalsToUse);
+                setSelectedAccidentals(accidentalsToUse);
+                ledgerToUse = parsed.ledgerKey;
+                activeLedgerLinesRef.current = ledgerToUse;
+                setLedgerLines(ledgerToUse);
+              }
+            }
+          }
+
+          const startConfigKey = `${keyToUse}_${maxNotesToUse}_${ledgerToUse}_${accidentalsToUse ? 'acc' : 'noacc'}`;
+          const currentRec = highScoresRef.current[startConfigKey] || 0;
+          const currentRk = currentRec > 0 ? getRankForConfig(highScoresRef.current, startConfigKey) : null;
+          segmentInitialRecordRef.current = currentRec;
+          segmentInitialRankRef.current = currentRk;
+          startScoresRef.current[startConfigKey] = currentRec;
+          startRanksRef.current[startConfigKey] = currentRk;
+          if (startRanksRef.current[configKey] === undefined) {
+            startRanksRef.current[configKey] = currentConfigRank;
+            setStartRanks(prev => ({
+              ...prev,
+              [configKey]: currentConfigRank
+            }));
+          }
+          if (notesRef.current.length === 0) {
+            generateMeasure();
+          }
+        }
+      }
+    }
+    setIsPlaying(!isPlaying);
+  };
+
+  const renderMoreMenuPopover = () => (
+    <div
+      className={`absolute right-0 mt-1.5 w-60 rounded-2xl border shadow-2xl p-1.5 z-50 flex flex-col gap-0.5 ${
+        isDarkMode ? 'bg-zinc-900 border-zinc-800 text-zinc-100 shadow-black/80' : 'bg-white border-neutral-200 text-neutral-900 shadow-neutral-300/70'
+      }`}
+    >
+      <button
+        type="button"
+        onClick={() => {
+          setShowMoreMenu(false);
+          setSettingsModalTab('melodies');
+          setShowSettingsModal(true);
+        }}
+        className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+          isDarkMode ? 'hover:bg-zinc-800' : 'hover:bg-neutral-100'
+        }`}
+      >
+        <span className="flex items-center gap-2.5">
+          <ListMusic size={15} className="text-indigo-500 shrink-0" />
+          <span>Melodie do ćwiczenia</span>
+        </span>
+        <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md tabular-nums ${
+          activeMelody
+            ? 'bg-indigo-500 text-white'
+            : (isDarkMode ? 'bg-zinc-800 text-indigo-300' : 'bg-indigo-100 text-indigo-700')
+        }`}>
+          {allMelodies.length}
+        </span>
+      </button>
+
+      <button
+        type="button"
+        onClick={() => {
+          setShowMoreMenu(false);
+          setShowRecordsModal(true);
+        }}
+        className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+          isDarkMode ? 'hover:bg-zinc-800' : 'hover:bg-neutral-100'
+        }`}
+      >
+        <span className="flex items-center gap-2.5">
+          <Trophy size={15} className="text-amber-500 shrink-0" />
+          <span>Tabela rekordów</span>
+        </span>
+        {allValidRecords.length > 0 && (
+          <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md tabular-nums ${
+            isDarkMode ? 'bg-zinc-800 text-amber-400' : 'bg-amber-100 text-amber-800'
+          }`}>
+            {allValidRecords.length}
+          </span>
+        )}
+      </button>
+
+      <button
+        type="button"
+        onClick={() => {
+          setShowMoreMenu(false);
+          setShowHistory(true);
+        }}
+        className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+          isDarkMode ? 'hover:bg-zinc-800' : 'hover:bg-neutral-100'
+        }`}
+      >
+        <span className="flex items-center gap-2.5">
+          <History size={15} className="text-blue-500 shrink-0" />
+          <span>Historia ćwiczeń</span>
+        </span>
+      </button>
+
+      <button
+        type="button"
+        onClick={() => setShowPaceTracker(!showPaceTracker)}
+        className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+          isDarkMode ? 'hover:bg-zinc-800' : 'hover:bg-neutral-100'
+        }`}
+      >
+        <span className="flex items-center gap-2.5">
+          <TrendingUp size={15} className={showPaceTracker ? 'text-emerald-500' : 'text-zinc-400'} />
+          <span>Śledzenie tempa</span>
+        </span>
+        <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md ${
+          showPaceTracker
+            ? 'bg-emerald-500/20 text-emerald-500'
+            : (isDarkMode ? 'bg-zinc-800 text-zinc-400' : 'bg-neutral-200 text-neutral-600')
+        }`}>
+          {showPaceTracker ? 'WŁ' : 'WYŁ'}
+        </span>
+      </button>
+
+      <button
+        type="button"
+        onClick={() => setSoundEnabled(!soundEnabled)}
+        className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+          isDarkMode ? 'hover:bg-zinc-800' : 'hover:bg-neutral-100'
+        }`}
+      >
+        <span className="flex items-center gap-2.5">
+          {soundEnabled ? (
+            <Volume2 size={15} className="text-blue-500 shrink-0" />
+          ) : (
+            <VolumeX size={15} className="text-red-500 shrink-0" />
+          )}
+          <span>Dźwięk klawiszy</span>
+        </span>
+        <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md ${
+          soundEnabled
+            ? 'bg-blue-500/20 text-blue-500'
+            : 'bg-red-500/20 text-red-500'
+        }`}>
+          {soundEnabled ? 'WŁ' : 'WYŁ'}
+        </span>
+      </button>
+
+      <button
+        type="button"
+        onClick={() => setIsDarkMode(!isDarkMode)}
+        className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+          isDarkMode ? 'hover:bg-zinc-800' : 'hover:bg-neutral-100'
+        }`}
+      >
+        <span className="flex items-center gap-2.5">
+          {isDarkMode ? (
+            <Sun size={15} className="text-yellow-400 shrink-0" />
+          ) : (
+            <Moon size={15} className="text-indigo-500 shrink-0" />
+          )}
+          <span>Motyw</span>
+        </span>
+        <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md ${
+          isDarkMode ? 'bg-zinc-800 text-zinc-300' : 'bg-neutral-200 text-neutral-700'
+        }`}>
+          {isDarkMode ? 'Ciemny' : 'Jasny'}
+        </span>
+      </button>
+
+      <button
+        type="button"
+        onClick={() => {
+          setShowMoreMenu(false);
+          setShowOfflineModal(true);
+        }}
+        className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+          isDarkMode ? 'hover:bg-zinc-800' : 'hover:bg-neutral-100'
+        }`}
+      >
+        <span className="flex items-center gap-2.5">
+          {!isOnline ? (
+            <WifiOff size={15} className="text-amber-500 shrink-0" />
+          ) : (
+            <Download size={15} className={deferredPrompt ? 'text-blue-500' : 'text-zinc-400'} />
+          )}
+          <span>Praca offline / PWA</span>
+        </span>
+        {!isOnline && (
+          <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-amber-500/20 text-amber-500">
+            Offline
+          </span>
+        )}
+      </button>
+
+      <div className={`my-1 border-t ${isDarkMode ? 'border-zinc-800' : 'border-neutral-200'}`} />
+
+      <button
+        type="button"
+        onClick={() => {
+          setShowMoreMenu(false);
+          resetGame();
+        }}
+        className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-rose-500 transition-colors cursor-pointer ${
+          isDarkMode ? 'hover:bg-rose-950/40' : 'hover:bg-rose-50'
+        }`}
+      >
+        <RotateCcw size={15} className="shrink-0" />
+        <span>Resetuj sesję</span>
+      </button>
+    </div>
+  );
+
+  const melodyProgressPct = activeMelody
+    ? Math.min(
+        100,
+        Math.round(
+          ((melodyMeasureIndex +
+            (notes.length > 0
+              ? currentBeat / Math.max(1, Math.max(...notes.map(n => n.beatIndex)) + 1)
+              : 0)) /
+            activeMelody.measures.length) *
+            100
+        )
+      )
+    : 0;
+
   return (
     <div className={`h-[100dvh] font-sans flex flex-col items-center overflow-hidden transition-all duration-500 w-full ${isDarkMode ? 'bg-zinc-950 text-zinc-100' : 'bg-neutral-50 text-neutral-900'} ${isCompact ? 'p-1' : 'p-1.5 sm:p-2 md:p-4'}`}>
+      {!isLandscape && (
       <header className={`w-full shrink-0 flex flex-col gap-1 ${isCompact ? 'mb-1' : 'mb-1.5 sm:mb-2 md:mb-3'}`}>
         {/* Primary Compact Action Bar */}
         <div className="w-full flex items-center justify-between gap-1.5 sm:gap-2">
@@ -3116,8 +3548,13 @@ const getPitchClass = (p: string): number | null => {
                   : 'Słuchaj'}
               </span>
               {audioInputStatus.isMicActive && (
-                <span className="font-mono font-bold text-[10px] bg-emerald-500/20 text-emerald-500 dark:text-emerald-300 px-1 rounded min-w-[24px] text-center shrink-0">
-                  {audioInputStatus.detectedPitch ? remapPitch(audioInputStatus.detectedPitch) : '—'}
+                <span
+                  className="font-mono font-bold text-[10px] bg-emerald-500/20 text-emerald-500 dark:text-emerald-300 px-1 rounded min-w-[24px] max-w-[96px] truncate text-center shrink-0"
+                  title={audioInputStatus.detectedPitches.length > 0 ? audioInputStatus.detectedPitches.map(remapPitch).join(' + ') : 'Brak dźwięku'}
+                >
+                  {audioInputStatus.detectedPitches.length > 0
+                    ? audioInputStatus.detectedPitches.map(remapPitch).join('+')
+                    : '—'}
                 </span>
               )}
               {(transposeOffset !== 0 || Object.keys(customPitchMap).length > 0) && (
@@ -3168,100 +3605,7 @@ const getPitchClass = (p: string): number | null => {
             {/* Start / Pause Primary CTA */}
             <button
               type="button"
-              onClick={() => {
-                if (isPlaying) {
-                  saveSessionToHistory();
-                  setStartTime(null);
-                  setStartDateTime(null);
-                  setElapsedMinutes(0);
-                  setActiveDurationMs(0);
-                  activeDurationMsRef.current = 0;
-                } else {
-                  if (!startTime) {
-                    const now = new Date();
-                    setStartTime(now.toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
-                    setStartDateTime(now);
-                    setElapsedMinutes(0);
-                    setActiveDurationMs(0);
-                    activeDurationMsRef.current = 0;
-                    setCorrectHits(0);
-                    correctHitsRef.current = 0;
-                    segmentStartHitsRef.current = 0;
-                    segmentStartDurationMsRef.current = 0;
-                    segmentMeasuresCompletedRef.current = 0;
-                    setSegmentMeasuresCompleted(0);
-                    lastMeasurePaceRef.current = null;
-                    setCurrentPace(null);
-                    setPaceTrend(null);
-                    measuresPlayedRef.current = 0;
-                    if (practiceModeRef.current === 'melody' && activeMelodyRef.current) {
-                      setMelodyCompletionSummary(null);
-                      melodyCompletionSummaryRef.current = null;
-                      melodyMistakesRef.current = 0;
-                      if (notesRef.current.length === 0 || melodyMeasureIndexRef.current >= activeMelodyRef.current.measures.length) {
-                        melodyMeasureIndexRef.current = 0;
-                        setMelodyMeasureIndex(0);
-                        generateMeasure(0);
-                      }
-                    } else {
-                      let keyToUse = isPracticeFromRecordsActiveRef.current ? activeKeySignatureRef.current : (selectedKeySignature === 'Random' ? activeKeySignatureRef.current : selectedKeySignature);
-                      let maxNotesToUse = isPracticeFromRecordsActiveRef.current ? activeMaxNotesRef.current : (selectedMaxNotes === 'Random' ? activeMaxNotesRef.current : selectedMaxNotes);
-                      let accidentalsToUse = isPracticeFromRecordsActiveRef.current ? activeUseAccidentalsRef.current : (selectedAccidentals === 'Random' ? activeUseAccidentalsRef.current : selectedAccidentals);
-                      let ledgerToUse = activeLedgerLinesRef.current;
-
-                      if (isPracticeFromRecordsActiveRef.current && selectedRecordKeysForTrainingRef.current.length > 0) {
-                        const pool = selectedRecordKeysForTrainingRef.current.filter(k => (highScoresRef.current[k] || 0) > 0);
-                        const effectivePool = pool.length > 0 ? pool : selectedRecordKeysForTrainingRef.current;
-                        const currentConfigKey = `${keyToUse}_${maxNotesToUse}_${ledgerToUse}_${accidentalsToUse ? 'acc' : 'noacc'}`;
-                        const isAlreadyInPool = effectivePool.includes(currentConfigKey);
-
-                        if ((!isAlreadyInPool || notesRef.current.length === 0) && effectivePool.length > 0) {
-                          const chosen = effectivePool[Math.floor(Math.random() * effectivePool.length)];
-                          const parsed = parseConfigKey(chosen);
-                          if (parsed) {
-                            if (KEY_SIGNATURES[parsed.keySignature as keyof typeof KEY_SIGNATURES]) {
-                              keyToUse = parsed.keySignature as keyof typeof KEY_SIGNATURES;
-                              activeKeySignatureRef.current = keyToUse;
-                              setActiveKeySignature(keyToUse);
-                              setSelectedKeySignature(keyToUse);
-                            }
-                            maxNotesToUse = parsed.rawNotes;
-                            activeMaxNotesRef.current = maxNotesToUse;
-                            setActiveMaxNotes(maxNotesToUse);
-                            setSelectedMaxNotes(maxNotesToUse);
-                            accidentalsToUse = parsed.rawAccidentals === 1;
-                            activeUseAccidentalsRef.current = accidentalsToUse;
-                            setActiveUseAccidentals(accidentalsToUse);
-                            setSelectedAccidentals(accidentalsToUse);
-                            ledgerToUse = parsed.ledgerKey;
-                            activeLedgerLinesRef.current = ledgerToUse;
-                            setLedgerLines(ledgerToUse);
-                          }
-                        }
-                      }
-
-                      const startConfigKey = `${keyToUse}_${maxNotesToUse}_${ledgerToUse}_${accidentalsToUse ? 'acc' : 'noacc'}`;
-                      const currentRec = highScoresRef.current[startConfigKey] || 0;
-                      const currentRk = currentRec > 0 ? getRankForConfig(highScoresRef.current, startConfigKey) : null;
-                      segmentInitialRecordRef.current = currentRec;
-                      segmentInitialRankRef.current = currentRk;
-                      startScoresRef.current[startConfigKey] = currentRec;
-                      startRanksRef.current[startConfigKey] = currentRk;
-                      if (startRanksRef.current[configKey] === undefined) {
-                        startRanksRef.current[configKey] = currentConfigRank;
-                        setStartRanks(prev => ({
-                          ...prev,
-                          [configKey]: currentConfigRank
-                        }));
-                      }
-                      if (notesRef.current.length === 0) {
-                        generateMeasure();
-                      }
-                    }
-                  }
-                }
-                setIsPlaying(!isPlaying);
-              }}
+              onClick={handleTogglePlayPause}
               className={`flex items-center gap-1 rounded-full font-semibold transition-all shadow-md cursor-pointer ${
                 isCompact ? 'text-[10px] px-2.5 py-0.5' : 'text-xs sm:text-sm px-2.5 sm:px-3.5 py-1'
               } ${
@@ -3299,183 +3643,7 @@ const getPitchClass = (p: string): number | null => {
                 )}
               </button>
 
-              {showMoreMenu && (
-                <div
-                  className={`absolute right-0 mt-1.5 w-60 rounded-2xl border shadow-2xl p-1.5 z-50 flex flex-col gap-0.5 ${
-                    isDarkMode ? 'bg-zinc-900 border-zinc-800 text-zinc-100 shadow-black/80' : 'bg-white border-neutral-200 text-neutral-900 shadow-neutral-300/70'
-                  }`}
-                >
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowMoreMenu(false);
-                      setSettingsModalTab('melodies');
-                      setShowSettingsModal(true);
-                    }}
-                    className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
-                      isDarkMode ? 'hover:bg-zinc-800' : 'hover:bg-neutral-100'
-                    }`}
-                  >
-                    <span className="flex items-center gap-2.5">
-                      <ListMusic size={15} className="text-indigo-500 shrink-0" />
-                      <span>Melodie do ćwiczenia</span>
-                    </span>
-                    <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full ${
-                      activeMelody
-                        ? 'bg-indigo-500 text-white'
-                        : (isDarkMode ? 'bg-zinc-800 text-indigo-300' : 'bg-indigo-100 text-indigo-700')
-                    }`}>
-                      {MELODIES.length}
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowMoreMenu(false);
-                      setShowRecordsModal(true);
-                    }}
-                    className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
-                      isDarkMode ? 'hover:bg-zinc-800' : 'hover:bg-neutral-100'
-                    }`}
-                  >
-                    <span className="flex items-center gap-2.5">
-                      <Trophy size={15} className="text-amber-500 shrink-0" />
-                      <span>Tabela rekordów</span>
-                    </span>
-                    {allValidRecords.length > 0 && (
-                      <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full ${
-                        isDarkMode ? 'bg-zinc-800 text-amber-400' : 'bg-amber-100 text-amber-800'
-                      }`}>
-                        {allValidRecords.length}
-                      </span>
-                    )}
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowMoreMenu(false);
-                      setShowHistory(true);
-                    }}
-                    className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
-                      isDarkMode ? 'hover:bg-zinc-800' : 'hover:bg-neutral-100'
-                    }`}
-                  >
-                    <span className="flex items-center gap-2.5">
-                      <History size={15} className="text-blue-500 shrink-0" />
-                      <span>Historia ćwiczeń</span>
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setShowPaceTracker(!showPaceTracker)}
-                    className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
-                      isDarkMode ? 'hover:bg-zinc-800' : 'hover:bg-neutral-100'
-                    }`}
-                  >
-                    <span className="flex items-center gap-2.5">
-                      <TrendingUp size={15} className={showPaceTracker ? 'text-emerald-500' : 'text-zinc-400'} />
-                      <span>Śledzenie tempa</span>
-                    </span>
-                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                      showPaceTracker
-                        ? 'bg-emerald-500/20 text-emerald-500'
-                        : (isDarkMode ? 'bg-zinc-800 text-zinc-400' : 'bg-neutral-200 text-neutral-600')
-                    }`}>
-                      {showPaceTracker ? 'WŁ' : 'WYŁ'}
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setSoundEnabled(!soundEnabled)}
-                    className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
-                      isDarkMode ? 'hover:bg-zinc-800' : 'hover:bg-neutral-100'
-                    }`}
-                  >
-                    <span className="flex items-center gap-2.5">
-                      {soundEnabled ? (
-                        <Volume2 size={15} className="text-blue-500 shrink-0" />
-                      ) : (
-                        <VolumeX size={15} className="text-red-500 shrink-0" />
-                      )}
-                      <span>Dźwięk klawiszy</span>
-                    </span>
-                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                      soundEnabled
-                        ? 'bg-blue-500/20 text-blue-500'
-                        : 'bg-red-500/20 text-red-500'
-                    }`}>
-                      {soundEnabled ? 'WŁ' : 'WYŁ'}
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setIsDarkMode(!isDarkMode)}
-                    className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
-                      isDarkMode ? 'hover:bg-zinc-800' : 'hover:bg-neutral-100'
-                    }`}
-                  >
-                    <span className="flex items-center gap-2.5">
-                      {isDarkMode ? (
-                        <Sun size={15} className="text-yellow-400 shrink-0" />
-                      ) : (
-                        <Moon size={15} className="text-indigo-500 shrink-0" />
-                      )}
-                      <span>Motyw</span>
-                    </span>
-                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                      isDarkMode ? 'bg-zinc-800 text-zinc-300' : 'bg-neutral-200 text-neutral-700'
-                    }`}>
-                      {isDarkMode ? 'Ciemny' : 'Jasny'}
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowMoreMenu(false);
-                      setShowOfflineModal(true);
-                    }}
-                    className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
-                      isDarkMode ? 'hover:bg-zinc-800' : 'hover:bg-neutral-100'
-                    }`}
-                  >
-                    <span className="flex items-center gap-2.5">
-                      {!isOnline ? (
-                        <WifiOff size={15} className="text-amber-500 shrink-0" />
-                      ) : (
-                        <Download size={15} className={deferredPrompt ? 'text-blue-500' : 'text-zinc-400'} />
-                      )}
-                      <span>Praca offline / PWA</span>
-                    </span>
-                    {!isOnline && (
-                      <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-amber-500/20 text-amber-500">
-                        Offline
-                      </span>
-                    )}
-                  </button>
-
-                  <div className={`my-1 border-t ${isDarkMode ? 'border-zinc-800' : 'border-neutral-200'}`} />
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowMoreMenu(false);
-                      resetGame();
-                    }}
-                    className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-rose-500 transition-colors cursor-pointer ${
-                      isDarkMode ? 'hover:bg-rose-950/40' : 'hover:bg-rose-50'
-                    }`}
-                  >
-                    <RotateCcw size={15} className="shrink-0" />
-                    <span>Resetuj sesję</span>
-                  </button>
-                </div>
-              )}
+              {showMoreMenu && renderMoreMenuPopover()}
             </div>
           </div>
         </div>
@@ -3609,7 +3777,7 @@ const getPitchClass = (p: string): number | null => {
                     <div
                       className="h-full bg-indigo-500 transition-all duration-300"
                       style={{
-                        width: `${Math.min(100, Math.round(((melodyMeasureIndex + (notes.length > 0 ? currentBeat / 4 : 0)) / activeMelody.measures.length) * 100))}%`
+                        width: `${Math.min(100, Math.round(((melodyMeasureIndex + (notes.length > 0 ? currentBeat / Math.max(1, Math.max(...notes.map(n => n.beatIndex)) + 1) : 0)) / activeMelody.measures.length) * 100))}%`
                       }}
                     />
                   </div>
@@ -3708,13 +3876,14 @@ const getPitchClass = (p: string): number | null => {
           </div>
         )}
       </header>
+      )}
 
       <main className={`w-full flex flex-col flex-1 min-h-0 ${isCompact ? 'gap-1' : 'gap-1.5 sm:gap-2 md:gap-4'}`}>
-
+        <div className={isLandscape ? 'w-full flex-1 min-h-0 flex items-stretch gap-1.5 sm:gap-2 relative' : 'w-full flex-1 min-h-0 flex flex-col'}>
 
         {/* Staff Section */}
-        <section className={`relative flex-1 min-h-0 rounded-xl transition-all duration-500 w-full ${keyChangeAlert ? 'ring-4 ring-amber-400 shadow-[0_0_25px_rgba(245,158,11,0.45)]' : ''}`}>
-          {/* Feedback Pill - Centered on top border outside the canvas frame so it never obscures any notes */}
+        <section className={`relative flex-1 min-w-0 min-h-0 rounded-xl transition-all duration-500 w-full ${keyChangeAlert ? 'ring-4 ring-amber-400 shadow-[0_0_25px_rgba(245,158,11,0.45)]' : ''}`}>
+          {/* Feedback Pill - inside top edge in landscape so it is never clipped at viewport top */}
           <AnimatePresence>
             {feedback && (!(audioInputStatus.isMicActive || audioInputStatus.isMidiConnected) || feedback.type === 'hit') && (
               <motion.div
@@ -3723,7 +3892,7 @@ const getPitchClass = (p: string): number | null => {
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: -6, scale: 0.9 }}
                 transition={{ type: 'spring', damping: 20, stiffness: 300 }}
-                className={`absolute -top-3.5 left-1/2 -translate-x-1/2 z-30 px-3 py-0.5 rounded-full text-xs font-bold shadow-md border pointer-events-none transition-all flex items-center gap-1.5 ${
+                className={`absolute ${isLandscape ? 'top-1.5' : '-top-3.5'} left-1/2 -translate-x-1/2 z-30 px-3 py-0.5 rounded-full text-xs font-bold shadow-md border pointer-events-none transition-all flex items-center gap-1.5 whitespace-nowrap ${
                   feedback.type === 'hit'
                     ? 'bg-emerald-600 text-white border-emerald-400/50 shadow-emerald-500/20'
                     : feedback.type === 'wrong-octave'
@@ -3736,8 +3905,101 @@ const getPitchClass = (p: string): number | null => {
             )}
           </AnimatePresence>
 
+          {/* Compact Corner Pill in Landscape when side HUD is collapsed */}
+          {isLandscape && isLandscapeHudCollapsed && (
+            <div className={`absolute top-1.5 right-1.5 z-30 flex items-center gap-1 px-1.5 py-1 rounded-xl border backdrop-blur-md shadow-md ${
+              isDarkMode ? 'bg-zinc-900/90 border-zinc-700/80 text-zinc-100' : 'bg-white/92 border-neutral-200 text-neutral-900'
+            }`}>
+              <button
+                type="button"
+                onClick={handleTogglePlayPause}
+                className={`flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                  isPlaying
+                    ? (isDarkMode ? 'bg-zinc-800 text-zinc-200 hover:bg-zinc-700' : 'bg-neutral-200 text-neutral-800 hover:bg-neutral-300')
+                    : 'bg-blue-600 text-white hover:bg-blue-700'
+                }`}
+              >
+                {isPlaying ? <Pause size={12} /> : <Play size={12} />}
+                <span>{isPlaying ? 'Pause' : 'Start'}</span>
+              </button>
+
+              {isPlaying && (audioInputStatus.isMicActive || audioInputStatus.isMidiConnected) && (
+                <button
+                  type="button"
+                  onClick={skipCurrentBeat}
+                  className={`flex items-center gap-1 px-1.5 py-1 rounded-lg text-[11px] font-semibold whitespace-nowrap shrink-0 cursor-pointer border transition-colors ${
+                    isDarkMode
+                      ? 'bg-amber-950/50 border-amber-600/50 text-amber-300 hover:bg-amber-900/60'
+                      : 'bg-amber-50 border-amber-300 text-amber-900 hover:bg-amber-100'
+                  }`}
+                  title="Pomiń to uderzenie nut"
+                >
+                  <SkipForward size={11} className="text-amber-500" />
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => setShowAudioInputModal(true)}
+                className={`flex items-center gap-1 px-1.5 py-1 rounded-lg text-[11px] font-semibold whitespace-nowrap shrink-0 cursor-pointer border transition-colors ${
+                  audioInputStatus.isMicActive || audioInputStatus.isMidiConnected
+                    ? (isDarkMode ? 'bg-emerald-950/60 border-emerald-500/60 text-emerald-300' : 'bg-emerald-50 border-emerald-400 text-emerald-800')
+                    : (isDarkMode ? 'bg-zinc-800/80 border-zinc-700 text-zinc-300' : 'bg-neutral-100 border-neutral-200 text-neutral-700')
+                }`}
+                title="Słuchanie pianina i kalibracja"
+              >
+                {audioInputStatus.isMicActive ? (
+                  <span className="relative flex h-2 w-2 shrink-0">
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                    <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+                  </span>
+                ) : audioInputStatus.isMidiConnected ? (
+                  <Radio size={12} className="text-emerald-500" />
+                ) : (
+                  <Mic size={12} />
+                )}
+              </button>
+
+              <span className={`px-1 text-[11px] font-mono font-bold tabular-nums shrink-0 ${
+                isDarkMode ? 'text-zinc-200' : 'text-neutral-800'
+              }`}>
+                {score}
+              </span>
+
+              <div className="relative" ref={moreMenuRef}>
+                <button
+                  type="button"
+                  onClick={() => setShowMoreMenu(prev => !prev)}
+                  className={`p-1 rounded-lg cursor-pointer transition-colors ${
+                    isDarkMode ? 'hover:bg-zinc-800 text-zinc-300' : 'hover:bg-neutral-100 text-neutral-600'
+                  }`}
+                  aria-label="Więcej opcji"
+                  title="Więcej opcji"
+                >
+                  <MoreVertical size={13} />
+                </button>
+                {showMoreMenu && renderMoreMenuPopover()}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setIsLandscapeHudCollapsed(false)}
+                className={`p-1 rounded-lg cursor-pointer transition-colors ${
+                  isDarkMode ? 'hover:bg-zinc-800 text-zinc-300' : 'hover:bg-neutral-100 text-neutral-700'
+                }`}
+                aria-label="Pokaż panel boczny"
+                title="Rozwiń panel informacji w rogu"
+              >
+                <PanelRightOpen size={14} />
+              </button>
+            </div>
+          )}
+
           <Staff 
             notes={notes}
+            rests={measureRests}
+            hasExplicitRests={measureHasExplicitRests}
+            timeSignature={activeMelody?.timeSignature}
             currentBeat={currentBeat}
             keySignature={activeKeySignature}
             isCompact={isCompact}
@@ -3973,8 +4235,8 @@ const getPitchClass = (p: string): number | null => {
                     <button
                       type="button"
                       onClick={() => {
-                        const idx = MELODIES.findIndex(m => m.id === melodyCompletionSummary.melodyId);
-                        const nextMelody = MELODIES[(idx + 1) % MELODIES.length];
+                        const idx = allMelodies.findIndex(m => m.id === melodyCompletionSummary.melodyId);
+                        const nextMelody = allMelodies[(idx + 1) % allMelodies.length];
                         handleSelectMelody(nextMelody.id, true);
                       }}
                       className="py-2 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-lg shadow-indigo-600/20 transition-all cursor-pointer"
@@ -4009,6 +4271,342 @@ const getPitchClass = (p: string): number | null => {
             )}
           </AnimatePresence>
         </section>
+
+        {/* Landscape Corner Info & Controls Side Dock */}
+        {isLandscape && !isLandscapeHudCollapsed && (
+          <aside
+            aria-label="Panel sterowania i informacji"
+            className="w-[206px] sm:w-[238px] lg:w-[270px] shrink-0 flex flex-col justify-start gap-1.5 min-h-0"
+          >
+            {/* Primary Controls & Mode Box (relative z-40 without overflow clipping so dropdown never clips) */}
+            <div className={`relative z-40 rounded-xl border p-1.5 sm:p-2 flex flex-col gap-1.5 shrink-0 ${
+              isDarkMode ? 'bg-zinc-900/95 border-zinc-800 text-zinc-100' : 'bg-white border-neutral-200 text-neutral-900'
+            }`}>
+              <div className="flex items-center justify-between gap-1">
+                <button
+                  type="button"
+                  onClick={handleTogglePlayPause}
+                  className={`flex-1 flex items-center justify-center gap-1.5 rounded-lg font-semibold text-xs py-1.5 px-2.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    isPlaying
+                      ? (isDarkMode ? 'bg-zinc-800 text-zinc-200 hover:bg-zinc-700 border border-zinc-700' : 'bg-neutral-200 text-neutral-800 hover:bg-neutral-300')
+                      : 'bg-blue-600 text-white hover:bg-blue-700'
+                  }`}
+                >
+                  {isPlaying ? <Pause size={13} /> : <Play size={13} />}
+                  <span>{isPlaying ? 'Pause' : 'Start'}</span>
+                </button>
+
+                <div
+                  className={`flex items-center gap-1 px-1.5 py-1 text-xs font-mono font-bold tabular-nums shrink-0 ${
+                    isDarkMode ? 'text-zinc-200' : 'text-neutral-800'
+                  }`}
+                  title={audioInputStatus.isMicActive || audioInputStatus.isMidiConnected ? 'Tryb słuchania: brak kar punktowych' : 'Punkty i czas'}
+                >
+                  <Trophy size={12} className="text-yellow-500 shrink-0" />
+                  <span>{score}</span>
+                  {startTime && (
+                    <span className={`text-[10px] font-normal opacity-75 ${isDarkMode ? 'text-zinc-400' : 'text-neutral-500'}`}>
+                      · {elapsedMinutes}m
+                    </span>
+                  )}
+                </div>
+
+                <div className="relative shrink-0" ref={moreMenuRef}>
+                  <button
+                    type="button"
+                    onClick={() => setShowMoreMenu(prev => !prev)}
+                    className={`relative p-1.5 rounded-lg border transition-colors cursor-pointer ${
+                      showMoreMenu
+                        ? (isDarkMode ? 'bg-zinc-800 border-zinc-600 text-white' : 'bg-neutral-200 border-neutral-300 text-neutral-900')
+                        : (isDarkMode ? 'bg-zinc-950 border-zinc-800 text-zinc-300 hover:bg-zinc-800' : 'bg-neutral-50 border-neutral-200 text-neutral-600 hover:bg-neutral-100')
+                    }`}
+                    title="Więcej opcji"
+                    aria-label="Więcej opcji"
+                  >
+                    <MoreVertical size={14} />
+                    {(!isOnline || !soundEnabled || deferredPrompt) && (
+                      <span className={`absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full border ${
+                        isDarkMode ? 'border-zinc-900' : 'border-white'
+                      } ${
+                        !isOnline ? 'bg-amber-500' : !soundEnabled ? 'bg-red-500' : 'bg-blue-500'
+                      }`} />
+                    )}
+                  </button>
+                  {showMoreMenu && renderMoreMenuPopover()}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setIsLandscapeHudCollapsed(true)}
+                  className={`p-1.5 rounded-lg border transition-colors cursor-pointer shrink-0 ${
+                    isDarkMode ? 'bg-zinc-950 border-zinc-800 text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800' : 'bg-neutral-50 border-neutral-200 text-neutral-500 hover:text-neutral-900 hover:bg-neutral-100'
+                  }`}
+                  title="Zwiń panel do rogu, aby powiększyć partyturę"
+                  aria-label="Zwiń panel boczny"
+                >
+                  <PanelRightClose size={14} />
+                </button>
+              </div>
+
+              {/* Listening + Skip Row */}
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => setShowAudioInputModal(true)}
+                  className={`flex-1 min-w-0 flex items-center justify-center gap-1.5 rounded-lg border py-1 px-2 text-[11px] font-semibold transition-colors cursor-pointer ${
+                    audioInputStatus.isMicActive || audioInputStatus.isMidiConnected
+                      ? (isDarkMode ? 'bg-emerald-950/60 border-emerald-500/60 text-emerald-300' : 'bg-emerald-50 border-emerald-400 text-emerald-800')
+                      : (isDarkMode ? 'bg-zinc-950 border-zinc-800 text-zinc-300 hover:bg-zinc-800' : 'bg-neutral-50 border-neutral-200 text-neutral-700 hover:bg-neutral-100')
+                  }`}
+                  title="Słuchanie pianina i kalibracja dźwięków (Mikrofon / MIDI)"
+                >
+                  {audioInputStatus.isMicActive ? (
+                    <span className="relative flex h-2 w-2 shrink-0">
+                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                      <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+                    </span>
+                  ) : audioInputStatus.isMidiConnected ? (
+                    <Radio size={12} className="text-emerald-500 shrink-0" />
+                  ) : (
+                    <Mic size={12} className="shrink-0" />
+                  )}
+                  <span className="truncate">
+                    {audioInputStatus.isMicActive
+                      ? (audioInputStatus.detectedPitches.length > 0 ? audioInputStatus.detectedPitches.map(remapPitch).join('+') : 'Słucham...')
+                      : audioInputStatus.isMidiConnected
+                      ? 'MIDI aktywne'
+                      : 'Słuchaj / MIDI'}
+                  </span>
+                  {(transposeOffset !== 0 || Object.keys(customPitchMap).length > 0) && (
+                    <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" title="Kalibracja dźwięków jest aktywna" />
+                  )}
+                </button>
+
+                {isPlaying && (audioInputStatus.isMicActive || audioInputStatus.isMidiConnected) && (
+                  <button
+                    type="button"
+                    onClick={skipCurrentBeat}
+                    className={`flex items-center gap-1 rounded-lg font-semibold text-[11px] px-2 py-1 border whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                      isDarkMode
+                        ? 'bg-amber-950/40 hover:bg-amber-900/60 text-amber-300 border-amber-600/50'
+                        : 'bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-300'
+                    }`}
+                    title="Pomiń to uderzenie nut"
+                  >
+                    <SkipForward size={12} className="text-amber-500 shrink-0" />
+                    <span>Pomiń</span>
+                  </button>
+                )}
+              </div>
+
+              {/* Parameters / Melody Trigger */}
+              <button
+                type="button"
+                onClick={() => {
+                  setSettingsModalTab(activeMelody ? 'melodies' : 'random');
+                  setShowSettingsModal(true);
+                }}
+                className={`w-full flex items-center justify-between gap-1.5 px-2 py-1 rounded-lg border text-left text-[11px] transition-colors cursor-pointer ${
+                  activeMelody
+                    ? (isDarkMode ? 'bg-indigo-950/50 border-indigo-500/40 text-indigo-200 hover:bg-indigo-950/70' : 'bg-indigo-50 border-indigo-200 text-indigo-900 hover:bg-indigo-100')
+                    : isPracticeFromRecordsActive
+                    ? (isDarkMode ? 'bg-amber-950/40 border-amber-500/40 text-amber-200 hover:bg-amber-950/60' : 'bg-amber-50 border-amber-300 text-amber-900 hover:bg-amber-100')
+                    : (isDarkMode ? 'bg-zinc-950 border-zinc-800 text-zinc-200 hover:bg-zinc-800' : 'bg-neutral-50 border-neutral-200 text-neutral-800 hover:bg-neutral-100')
+                }`}
+                title={activeMelody
+                  ? `Ćwiczona melodia: ${activeMelody.title}. Kliknij, aby zmienić melodię lub parametry.`
+                  : 'Otwórz parametry ćwiczenia'}
+              >
+                <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                  {activeMelody ? (
+                    <ListMusic size={13} className="text-indigo-500 shrink-0" />
+                  ) : isPracticeFromRecordsActive ? (
+                    <Target size={13} className="text-amber-500 shrink-0" />
+                  ) : (
+                    <SlidersHorizontal size={13} className="text-blue-500 shrink-0" />
+                  )}
+                  <span className="font-semibold truncate">
+                    {activeMelody ? (
+                      activeMelody.title
+                    ) : (
+                      <>
+                        {selectedKeySignature === 'Random' && !isPracticeFromRecordsActive
+                          ? `Los(${activeKeySignature.replace(' Major', '')})`
+                          : activeKeySignature.replace(' Major', '')}
+                        {' · '}
+                        {selectedMaxNotes === 'Random' && !isPracticeFromRecordsActive ? `N?(${activeMaxNotes})` : `${activeMaxNotes}n`}
+                        {' · '}
+                        {getLedgerOption(ledgerLines).compactName}
+                        {activeUseAccidentals ? ' · ♯♭' : ''}
+                      </>
+                    )}
+                  </span>
+                </div>
+                <ChevronDown size={12} className="opacity-60 shrink-0" />
+              </button>
+            </div>
+
+            {/* Scrollable Secondary Info Stack (Melody progress, Record training, Pace tracker) */}
+            {(activeMelody || isPracticeFromRecordsActive || showPaceTracker) && (
+              <div className="flex flex-col gap-1.5 min-h-0 overflow-y-auto pr-0.5">
+                {activeMelody && activeMelodyKey && (() => {
+                  const recKey = getMelodyRecordKey(activeMelody.id, activeMelodyKey, activeMelody.keySignature);
+                  const bestVal = melodyBestPace[recKey];
+                  return (
+                    <div className={`rounded-xl border p-2 flex flex-col gap-1.5 ${
+                      isDarkMode ? 'bg-zinc-900/90 border-zinc-800 text-zinc-200' : 'bg-white border-neutral-200 text-neutral-800'
+                    }`}>
+                      <div className="flex items-center justify-between gap-1 text-[10px] tabular-nums">
+                        <span className={`font-semibold truncate ${isDarkMode ? 'text-zinc-400' : 'text-neutral-500'}`}>
+                          {activeMelody.difficulty} · Takt {melodyMeasureIndex + 1}/{activeMelody.measures.length}
+                        </span>
+                        {bestVal ? (
+                          <span className="font-bold text-amber-500 shrink-0">
+                            {bestVal.toFixed(1)} NPM
+                          </span>
+                        ) : null}
+                      </div>
+
+                      <div className={`w-full h-1.5 rounded-full overflow-hidden ${
+                        isDarkMode ? 'bg-zinc-800' : 'bg-neutral-200'
+                      }`}>
+                        <div
+                          className="h-full bg-indigo-500 transition-all duration-300"
+                          style={{ width: `${melodyProgressPct}%` }}
+                        />
+                      </div>
+
+                      <div className="flex items-center gap-1">
+                        <select
+                          value={activeMelodyKey}
+                          onChange={(e) => handleChangeMelodyKey(activeMelody.id, e.target.value as MelodyKeySignature)}
+                          aria-label="Tonacja melodii"
+                          title={`Transponuj melodię (oryginał: ${activeMelody.keySignature})`}
+                          className={`flex-1 min-w-0 text-[10px] font-bold px-1.5 py-1 rounded-lg border outline-none cursor-pointer ${
+                            activeMelodyKey !== activeMelody.keySignature
+                              ? (isDarkMode ? 'bg-purple-950/70 border-purple-500/60 text-purple-200' : 'bg-purple-100 border-purple-300 text-purple-900')
+                              : (isDarkMode ? 'bg-zinc-950 border-zinc-700 text-zinc-200' : 'bg-neutral-50 border-neutral-300 text-neutral-800')
+                          }`}
+                        >
+                          {ALL_MELODY_KEYS.map((k) => (
+                            <option key={k} value={k}>
+                              {k === activeMelody.keySignature ? `${k} (oryg.)` : k}
+                            </option>
+                          ))}
+                        </select>
+
+                        <button
+                          type="button"
+                          onClick={() => handleSelectMelody(activeMelody.id, isPlaying)}
+                          className={`p-1 rounded-lg border cursor-pointer transition-colors shrink-0 ${
+                            isDarkMode ? 'bg-zinc-950 border-zinc-700 text-indigo-300 hover:bg-zinc-800' : 'bg-indigo-50 border-indigo-200 text-indigo-700 hover:bg-indigo-100'
+                          }`}
+                          title="Zacznij melodię od 1. taktu"
+                          aria-label="Od nowa"
+                        >
+                          <RotateCw size={12} />
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={handleSwitchToRandomMode}
+                          className={`p-1 rounded-lg border cursor-pointer transition-colors shrink-0 ${
+                            isDarkMode ? 'bg-zinc-950 border-zinc-700 text-zinc-400 hover:text-white hover:bg-zinc-800' : 'bg-neutral-50 border-neutral-200 text-neutral-600 hover:bg-neutral-100'
+                          }`}
+                          title="Wróć do trybu losowego"
+                          aria-label="Tryb losowy"
+                        >
+                          <X size={12} />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })()}
+
+                {!activeMelody && isPracticeFromRecordsActive && (
+                  <div className={`rounded-xl border p-2 flex items-center justify-between gap-1.5 text-[11px] ${
+                    isDarkMode ? 'bg-amber-950/35 border-amber-500/40 text-amber-200' : 'bg-amber-50 border-amber-300 text-amber-900'
+                  }`}>
+                    <div className="min-w-0 flex-1">
+                      <div className="font-semibold truncate tabular-nums">
+                        Trening: {selectedRecordKeysForTraining.filter(k => (highScores[k] || 0) > 0).length} zest. · co {rotationIntervalMeasures}t
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setShowRecordsModal(true)}
+                        className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 cursor-pointer"
+                      >
+                        Zmień
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setIsPracticeFromRecordsActive(false)}
+                        className="p-0.5 rounded hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer"
+                        aria-label="Wyłącz trening rekordów"
+                      >
+                        <X size={12} />
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {showPaceTracker && (
+                  <div className={`rounded-xl border p-2 flex flex-col gap-1 text-[11px] font-mono tabular-nums ${
+                    isDarkMode ? 'bg-zinc-900/90 border-zinc-800 text-zinc-300' : 'bg-white border-neutral-200 text-neutral-700'
+                  }`}>
+                    <div className="flex items-center justify-between gap-1">
+                      <span className={isDarkMode ? 'text-zinc-400' : 'text-neutral-500'}>Tempo</span>
+                      <strong className={`flex items-center gap-1 font-bold ${isDarkMode ? 'text-zinc-100' : 'text-neutral-900'}`}>
+                        <span>{currentPace !== null ? `${currentPace.toFixed(1)} NPM` : '—'}</span>
+                        {currentPace !== null && paceTrend === 'up' && <ArrowUp size={11} className="text-emerald-500 stroke-[3]" />}
+                        {currentPace !== null && paceTrend === 'down' && <ArrowDown size={11} className="text-rose-500 stroke-[3]" />}
+                      </strong>
+                    </div>
+
+                    {activeMelody && activeMelodyKey ? (() => {
+                      const recKey = getMelodyRecordKey(activeMelody.id, activeMelodyKey, activeMelody.keySignature);
+                      const bestVal = melodyBestPace[recKey];
+                      return (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSettingsModalTab('melodies');
+                            setShowSettingsModal(true);
+                          }}
+                          className="flex items-center justify-between gap-1 text-left hover:opacity-80 cursor-pointer"
+                        >
+                          <span className={isDarkMode ? 'text-zinc-400' : 'text-neutral-500'}>Rekord</span>
+                          <strong className="text-amber-500 font-bold">
+                            {bestVal ? `${bestVal.toFixed(1)} NPM` : '—'}
+                          </strong>
+                        </button>
+                      );
+                    })() : (
+                      <button
+                        type="button"
+                        onClick={() => setShowRecordsModal(true)}
+                        className="flex items-center justify-between gap-1 text-left hover:opacity-80 cursor-pointer"
+                      >
+                        <span className={isDarkMode ? 'text-zinc-400' : 'text-neutral-500'}>
+                          Rekord {(() => {
+                            const effectiveRank = (currentPace !== null && projectedRank !== null) ? projectedRank : currentConfigRank;
+                            return effectiveRank ? `#${effectiveRank}` : '';
+                          })()}
+                        </span>
+                        <strong className={sessionBeatenKeys.has(configKey) ? 'text-emerald-500 font-bold' : 'text-amber-500 font-bold'}>
+                          {configRecord > 0 ? `${configRecord.toFixed(1)} NPM` : '—'}
+                        </strong>
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+          </aside>
+        )}
+        </div>
 
         {/* Piano Section */}
         <section className="w-full relative shrink-0">
@@ -4768,8 +5366,8 @@ const getPitchClass = (p: string): number | null => {
                     </div>
                   </div>
 
-                  {/* Selection helpers: Select all, Deselect, Counter */}
-                  <div className="flex items-center justify-between gap-2 text-[11px] pt-1 border-t border-zinc-800/40">
+                  {/* Selection helpers: Select all, First 5/10/20/30, Deselect, Counter */}
+                  <div className="flex items-center justify-between gap-2 text-[11px] pt-1.5 border-t border-zinc-800/40 flex-wrap">
                     <div className="flex items-center gap-2 flex-wrap">
                       <button
                         onClick={activeFiltersCount > 0 ? selectFilteredRecordsForTraining : selectAllRecordsForTraining}
@@ -4777,6 +5375,35 @@ const getPitchClass = (p: string): number | null => {
                       >
                         {activeFiltersCount > 0 ? `Zaznacz widoczne (${filteredRecords.length})` : 'Zaznacz wszystkie'}
                       </button>
+                      <span className="text-zinc-500">•</span>
+                      <div className="flex items-center gap-1 flex-wrap">
+                        <span className={isDarkMode ? 'text-zinc-400' : 'text-neutral-500'}>Pierwsze:</span>
+                        {([5, 10, 20, 30] as const).map((count) => {
+                          const targetSlice = filteredRecords.slice(0, count).map(([k]) => k);
+                          const isTopExact =
+                            filteredRecords.length >= count &&
+                            selectedRecordKeysForTraining.length === count &&
+                            targetSlice.every(k => selectedRecordKeysForTraining.includes(k));
+                          return (
+                            <button
+                              key={count}
+                              type="button"
+                              disabled={filteredRecords.length === 0}
+                              onClick={() => selectTopRecordsForTraining(count)}
+                              className={`px-1.5 py-0.5 rounded-md border text-[11px] font-bold transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                                isTopExact
+                                  ? 'bg-amber-500 text-black border-amber-500 shadow-2xs'
+                                  : (isDarkMode
+                                      ? 'bg-zinc-900 border-zinc-700 text-zinc-300 hover:border-amber-500/60 hover:text-amber-400'
+                                      : 'bg-white border-neutral-300 text-neutral-700 hover:border-amber-500 hover:text-amber-600')
+                              }`}
+                              title={`Zaznacz pierwsze ${Math.min(count, filteredRecords.length)} z ${filteredRecords.length} rekordów na liście`}
+                            >
+                              {count}
+                            </button>
+                          );
+                        })}
+                      </div>
                       <span className="text-zinc-500">•</span>
                       <button
                         onClick={activeFiltersCount > 0 ? deselectFilteredRecordsForTraining : deselectAllRecordsForTraining}
@@ -5080,7 +5707,7 @@ const getPitchClass = (p: string): number | null => {
                   </div>
 
                   <p className="text-xs text-neutral-500 dark:text-zinc-400 leading-relaxed mb-3">
-                    Graj na prawdziwym pianinie lub keyboardzie. Mikrofon wykryje częstotliwość i automatycznie rozpozna zagraną nutę.
+                    Graj pojedyncze nuty lub akordy na prawdziwym pianinie lub keyboardzie. Mikrofon rozpoznaje również kilka nut zagranych jednocześnie — jeśli nie wszystkie zabrzmią naraz, zaliczone nuty pozostają na zielono, a aplikacja czeka na brakujące.
                   </p>
 
                   {audioInputStatus.micError && (
@@ -5090,37 +5717,928 @@ const getPitchClass = (p: string): number | null => {
                   )}
 
                   {audioInputStatus.isMicActive && (
-                    <div className="space-y-2 pt-2 border-t border-emerald-500/20">
-                      {/* Audio Level Visualizer Bar */}
-                      <div className="flex items-center gap-2">
-                        <span className="text-[10px] font-bold uppercase text-neutral-400 dark:text-zinc-500">Sygnał:</span>
-                        <div className="flex-1 h-2 rounded-full bg-neutral-200 dark:bg-zinc-800 overflow-hidden">
+                    <div className="space-y-2.5 pt-2.5 border-t border-emerald-500/20">
+                      {/* Audio Level Visualizer Bar with Visual Noise Gate Marker */}
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between text-[10px]">
+                          <span className="font-bold uppercase text-neutral-500 dark:text-zinc-400">
+                            Poziom sygnału vs Próg ciszy (Gate)
+                          </span>
+                          <span className={`font-mono font-bold ${
+                            audioInputStatus.currentRms > micCalibration.noiseGateRms
+                              ? 'text-emerald-600 dark:text-emerald-400'
+                              : 'text-neutral-400 dark:text-zinc-500'
+                          }`}>
+                            RMS {audioInputStatus.currentRms.toFixed(4)} • {audioInputStatus.currentPeakDb > -99 ? `${audioInputStatus.currentPeakDb.toFixed(0)} dB` : 'cisza'}
+                          </span>
+                        </div>
+                        <div className="relative h-3 rounded-full bg-neutral-200 dark:bg-zinc-800 overflow-hidden">
                           <div
-                            className="h-full bg-emerald-500 transition-all duration-75"
+                            className={`h-full transition-all duration-75 ${
+                              audioInputStatus.currentRms > micCalibration.noiseGateRms
+                                ? 'bg-emerald-500'
+                                : 'bg-neutral-400 dark:bg-zinc-600'
+                            }`}
                             style={{ width: `${Math.min(100, audioInputStatus.volumeLevel * 100)}%` }}
+                          />
+                          {/* Visual Noise Gate Marker */}
+                          <div
+                            className="absolute top-0 bottom-0 w-0.5 bg-amber-500 shadow-[0_0_4px_rgba(245,158,11,0.9)] z-10"
+                            style={{ left: `${Math.min(98, Math.max(2, micCalibration.noiseGateRms * 14 * 100))}%` }}
+                            title={`Próg ciszy (Noise Gate): ${micCalibration.noiseGateRms.toFixed(4)}`}
                           />
                         </div>
                       </div>
 
-                      {/* Live Pitch Feedback */}
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="text-neutral-500 dark:text-zinc-400">Wykryta nuta surowa:</span>
-                        <span className="font-mono font-black text-sm text-emerald-600 dark:text-emerald-400">
-                          {audioInputStatus.detectedPitch
-                            ? `${audioInputStatus.detectedPitch} (${audioInputStatus.detectedFrequency} Hz)`
-                            : 'Graj dźwięk...'}
-                        </span>
-                      </div>
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="text-neutral-500 dark:text-zinc-400">Nuta po kalibracji:</span>
-                        <span className="font-mono font-black text-sm text-blue-600 dark:text-blue-400">
-                          {audioInputStatus.detectedPitch
-                            ? remapPitch(audioInputStatus.detectedPitch)
-                            : '—'}
-                        </span>
+                      {/* Live Polyphonic Chord Detection Badges */}
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between gap-2 text-xs">
+                          <span className="text-neutral-500 dark:text-zinc-400 shrink-0">Słyszane składowe (na żywo):</span>
+                          {audioInputStatus.detectedFrequency && (
+                            <span className="font-mono text-[11px] text-neutral-400 dark:text-zinc-500">
+                              ~{audioInputStatus.detectedFrequency} Hz
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex flex-wrap items-center gap-1.5 min-h-[28px]">
+                          {audioInputStatus.isCalibratingNoise ? (
+                            <span className="text-xs font-semibold text-amber-600 dark:text-amber-400 animate-pulse">
+                              🎙️ Mierzę szum tła pokoju — zachowaj ciszę...
+                            </span>
+                          ) : audioInputStatus.detectedPitches.length > 0 ? (
+                            audioInputStatus.detectedPitches.map((rawP) => {
+                              const calibratedP = remapPitch(rawP);
+                              return (
+                                <span
+                                  key={rawP}
+                                  className="px-2 py-0.5 rounded-md font-mono font-black text-xs bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30"
+                                >
+                                  {calibratedP}
+                                  {calibratedP !== rawP ? ` (${rawP})` : ''}
+                                </span>
+                              );
+                            })
+                          ) : (
+                            <span className="text-xs italic text-neutral-400 dark:text-zinc-500">
+                              Zagraj pojedynczą nutę lub cały akord, aby przetestować...
+                            </span>
+                          )}
+                        </div>
                       </div>
                     </div>
                   )}
+
+                  {/* Acoustic Microphone & Chord Sensitivity Calibration Panel */}
+                  <div className={`mt-3 pt-3 border-t ${isDarkMode ? 'border-zinc-800/80' : 'border-neutral-200'}`}>
+                    <div className="flex items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setShowMicCalibrationPanel(prev => !prev)}
+                        className="flex items-center gap-1.5 text-xs font-bold text-left hover:opacity-80 transition-opacity"
+                      >
+                        <SlidersHorizontal size={14} className="text-emerald-500 shrink-0" />
+                        <span>Kalibracja czułości mikrofonu i akordów</span>
+                        {showMicCalibrationPanel ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          audioInputService.cancelSampleCapture();
+                          const reset = audioInputService.resetMicCalibration();
+                          setMicCalibration(reset);
+                          setNoiseCalibMessage(null);
+                          setLearnReport(null);
+                          setLearnStatusMessage(null);
+                        }}
+                        className="text-[11px] font-semibold text-neutral-500 hover:text-amber-500 dark:text-zinc-400 dark:hover:text-amber-400 flex items-center gap-1 transition-colors"
+                        title="Przywróć domyślne parametry mikrofonu"
+                      >
+                        <RotateCcw size={11} /> Domyślne
+                      </button>
+                    </div>
+
+                    {showMicCalibrationPanel && (
+                      <div className="mt-3 space-y-3">
+                        {/* 0. Guided Instrument & Chord-Set Learning Wizard */}
+                        {(() => {
+                          const guidedSteps = [
+                            {
+                              id: 'silence',
+                              title: 'Krok 1/5: Cisza pokoju',
+                              subtitle: 'Zmierz szum tła w pomieszczeniu (2 s)',
+                              hint: 'Nie dotykaj klawiszy — aplikacja ustawi próg ciszy tuż ponad szumem mikrofonu.',
+                              type: 'silence' as const,
+                              pitches: [] as string[]
+                            },
+                            {
+                              id: 'bass',
+                              title: 'Krok 2/5: Nuta basowa (lewa ręka)',
+                              subtitle: `Zagraj i przytrzymaj samą nutę ${guidedBassPitch}`,
+                              hint: 'Pozwala zmierzyć charakterystykę mikrofonu w dolnym rejestrze i wzmocnić słaby bas.',
+                              type: 'notes' as const,
+                              pitches: [guidedBassPitch]
+                            },
+                            {
+                              id: 'mid',
+                              title: 'Krok 3/5: Nuta środkowa (prawa ręka)',
+                              subtitle: 'Zagraj i przytrzymaj samą nutę C4',
+                              hint: 'Kalibruje równowagę głośności między basem a środkiem skali oraz profil alikwotów.',
+                              type: 'notes' as const,
+                              pitches: ['C4']
+                            },
+                            {
+                              id: 'triad',
+                              title: 'Krok 4/5: Trójdźwięk akordowy',
+                              subtitle: 'Zagraj równocześnie C4 + E4 + G4',
+                              hint: 'Uczy aplikację wyłapywać cichsze składowe akordu obok najgłośniejszej nuty.',
+                              type: 'notes' as const,
+                              pitches: ['C4', 'E4', 'G4']
+                            },
+                            {
+                              id: 'octave',
+                              title: 'Krok 5/5: Zestaw z oktawą',
+                              subtitle: 'Zagraj równocześnie C3 + C4 + E4',
+                              hint: 'Dostraja filtr oktawowy tak, aby rzeczywista nuta C4 nad C3 nie była brana za echo.',
+                              type: 'notes' as const,
+                              pitches: ['C3', 'C4', 'E4']
+                            }
+                          ];
+                          const activeGuidedStep = guidedSteps[Math.min(guidedStepIdx, guidedSteps.length - 1)];
+                          const activeExpectedPitches =
+                            calibrationWizardMode === 'guided' ? activeGuidedStep.pitches : customTargetPitches;
+                          const isBusy = audioInputStatus.isCalibratingNoise || audioInputStatus.isCapturingSample;
+
+                          const runCaptureAndLearn = async (pitches: string[]) => {
+                            if (pitches.length === 0) return;
+                            setLearnReport(null);
+                            setLearnStatusMessage(null);
+                            const sample = await audioInputService.captureSpectrumSample(1150, 9000);
+                            if (!sample) {
+                              setLearnStatusMessage('Przerwano lub nie wykryto dźwięku w ciągu 9 s — upewnij się, że mikrofon słyszy instrument i spróbuj ponownie.');
+                              return;
+                            }
+                            const report = audioInputService.learnFromTargetNotes(pitches, sample);
+                            setMicCalibration(report.config);
+                            setLearnReport(report);
+                          };
+
+                          const customPresets = [
+                            { label: 'C-dur (C4+E4+G4)', notes: ['C4', 'E4', 'G4'] },
+                            { label: 'F-dur (F3+A3+C4)', notes: ['F3', 'A3', 'C4'] },
+                            { label: 'G7 (G2+D3+F3+B3)', notes: ['G2', 'D3', 'F3', 'B3'] },
+                            { label: 'Oktawa (C3+C4+E4)', notes: ['C3', 'C4', 'E4'] },
+                            { label: 'Gęsty (C4+D4+E4+G4)', notes: ['C4', 'D4', 'E4', 'G4'] }
+                          ];
+
+                          const octaveNoteNames = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+
+                          return (
+                            <div className={`p-3.5 rounded-xl border ${
+                              isDarkMode
+                                ? 'bg-gradient-to-br from-indigo-950/35 via-zinc-900/80 to-emerald-950/25 border-indigo-500/30'
+                                : 'bg-gradient-to-br from-indigo-50/90 via-white to-emerald-50/70 border-indigo-200'
+                            }`}>
+                              <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+                                <div className="flex items-center gap-1.5">
+                                  <Sparkles size={15} className="text-indigo-500 shrink-0" />
+                                  <span className="text-xs font-bold">Kreator nauki instrumentu i akordów</span>
+                                </div>
+
+                                <div className={`inline-flex rounded-lg p-0.5 border text-[11px] font-bold ${
+                                  isDarkMode ? 'bg-zinc-950/70 border-zinc-800' : 'bg-white border-neutral-200'
+                                }`}>
+                                  <button
+                                    type="button"
+                                    disabled={isBusy}
+                                    onClick={() => {
+                                      setCalibrationWizardMode('guided');
+                                      setLearnReport(null);
+                                      setLearnStatusMessage(null);
+                                    }}
+                                    className={`px-2 py-1 rounded-md transition-colors ${
+                                      calibrationWizardMode === 'guided'
+                                        ? 'bg-indigo-600 text-white'
+                                        : 'text-neutral-500 dark:text-zinc-400 hover:text-neutral-800 dark:hover:text-zinc-200'
+                                    }`}
+                                  >
+                                    Kreator 5 kroków
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={isBusy}
+                                    onClick={() => {
+                                      setCalibrationWizardMode('custom');
+                                      setLearnReport(null);
+                                      setLearnStatusMessage(null);
+                                    }}
+                                    className={`px-2 py-1 rounded-md transition-colors ${
+                                      calibrationWizardMode === 'custom'
+                                        ? 'bg-indigo-600 text-white'
+                                        : 'text-neutral-500 dark:text-zinc-400 hover:text-neutral-800 dark:hover:text-zinc-200'
+                                    }`}
+                                  >
+                                    Własny zestaw nut
+                                  </button>
+                                </div>
+                              </div>
+
+                              {/* Learned Profile Status Badge */}
+                              {micCalibration.learnedProfile && (
+                                <div className={`mb-2.5 px-2.5 py-1.5 rounded-lg border flex flex-wrap items-center justify-between gap-2 text-[11px] ${
+                                  isDarkMode ? 'bg-emerald-950/35 border-emerald-500/30 text-emerald-300' : 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                                }`}>
+                                  <div className="flex items-center gap-1.5 flex-wrap">
+                                    <CheckCircle2 size={13} className="text-emerald-500 shrink-0" />
+                                    <span className="font-bold">Profil instrumentu aktywny</span>
+                                    <span className="opacity-80">
+                                      • kroki: {micCalibration.learnedProfile.stepsCompleted}
+                                      {micCalibration.learnedProfile.chordSampleCount > 0 ? ` • akordy: ${micCalibration.learnedProfile.chordSampleCount}` : ''}
+                                      {micCalibration.learnedProfile.bassSensitivityOffsetDb > 0 ? ` • kompensacja basu: +${micCalibration.learnedProfile.bassSensitivityOffsetDb} dB` : ''}
+                                    </span>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    disabled={isBusy}
+                                    onClick={() => {
+                                      const updated = audioInputService.setMicCalibration({ learnedProfile: null });
+                                      setMicCalibration(updated);
+                                      setLearnReport(null);
+                                      setLearnStatusMessage('Wyczyszczono wyuczony profil instrumentu.');
+                                    }}
+                                    className="text-[10px] font-bold underline hover:opacity-80"
+                                  >
+                                    Wyczyść profil
+                                  </button>
+                                </div>
+                              )}
+
+                              {calibrationWizardMode === 'guided' ? (
+                                <div className="space-y-2.5">
+                                  {/* Step Progress Pills */}
+                                  <div className="grid grid-cols-5 gap-1">
+                                    {guidedSteps.map((st, idx) => (
+                                      <button
+                                        key={st.id}
+                                        type="button"
+                                        disabled={isBusy}
+                                        onClick={() => {
+                                          setGuidedStepIdx(idx);
+                                          setLearnReport(null);
+                                          setLearnStatusMessage(null);
+                                        }}
+                                        className={`py-1 px-1.5 rounded-md text-[10px] font-bold border transition-all truncate ${
+                                          idx === guidedStepIdx
+                                            ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                                            : (isDarkMode
+                                                ? 'bg-zinc-900/70 border-zinc-800 text-zinc-400 hover:bg-zinc-800'
+                                                : 'bg-white border-neutral-200 text-neutral-600 hover:bg-neutral-50')
+                                        }`}
+                                        title={st.title}
+                                      >
+                                        {idx + 1}. {idx === 0 ? 'Cisza' : idx === 1 ? 'Bas' : idx === 2 ? 'Środek' : idx === 3 ? 'Akord' : 'Oktawa'}
+                                      </button>
+                                    ))}
+                                  </div>
+
+                                  <div className={`p-3 rounded-lg border ${
+                                    isDarkMode ? 'bg-zinc-900/80 border-zinc-800' : 'bg-white border-neutral-200'
+                                  }`}>
+                                    <div className="flex flex-wrap items-start justify-between gap-2">
+                                      <div>
+                                        <div className="text-xs font-bold">{activeGuidedStep.title}</div>
+                                        <div className="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 mt-0.5">
+                                          {activeGuidedStep.subtitle}
+                                        </div>
+                                      </div>
+
+                                      {activeGuidedStep.id === 'bass' && (
+                                        <div className={`inline-flex rounded-md border text-[10px] font-bold overflow-hidden ${
+                                          isDarkMode ? 'border-zinc-700 bg-zinc-950' : 'border-neutral-200 bg-neutral-50'
+                                        }`}>
+                                          {(['C3', 'C2'] as const).map((bp) => (
+                                            <button
+                                              key={bp}
+                                              type="button"
+                                              disabled={isBusy}
+                                              onClick={() => {
+                                                setGuidedBassPitch(bp);
+                                                setLearnReport(null);
+                                              }}
+                                              className={`px-2 py-0.5 transition-colors ${
+                                                guidedBassPitch === bp
+                                                  ? 'bg-indigo-600 text-white'
+                                                  : 'text-neutral-500 dark:text-zinc-400'
+                                              }`}
+                                            >
+                                              {bp}
+                                            </button>
+                                          ))}
+                                        </div>
+                                      )}
+                                    </div>
+
+                                    <p className="text-[11px] text-neutral-500 dark:text-zinc-400 mt-1">
+                                      {activeGuidedStep.hint}
+                                    </p>
+
+                                    {activeGuidedStep.pitches.length > 0 && (
+                                      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                                        <span className="text-[10px] uppercase font-bold text-neutral-400 dark:text-zinc-500">
+                                          Zagraj do mikrofonu:
+                                        </span>
+                                        {activeGuidedStep.pitches.map(p => (
+                                          <span
+                                            key={p}
+                                            className="px-2 py-0.5 rounded-md font-mono font-black text-xs bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-500/30"
+                                          >
+                                            {p}
+                                          </span>
+                                        ))}
+                                      </div>
+                                    )}
+
+                                    <div className="mt-3 flex flex-wrap items-center gap-2">
+                                      {activeGuidedStep.type === 'silence' ? (
+                                        <button
+                                          type="button"
+                                          disabled={isBusy}
+                                          onClick={async () => {
+                                            setLearnReport(null);
+                                            setLearnStatusMessage(null);
+                                            setNoiseCalibMessage(null);
+                                            const res = await audioInputService.calibrateAmbientSilence(2000);
+                                            if (res) {
+                                              setMicCalibration(res.config);
+                                              const msg = `Zmierzono ciszę (RMS ${res.rmsP95.toFixed(4)}, ${res.peakDbP90.toFixed(0)} dB) → ustawiono Noise Gate ${res.config.noiseGateRms.toFixed(4)}.`;
+                                              setNoiseCalibMessage(msg);
+                                              setLearnStatusMessage(msg);
+                                            }
+                                          }}
+                                          className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                                            audioInputStatus.isCalibratingNoise
+                                              ? 'bg-amber-500/20 text-amber-600 dark:text-amber-400 cursor-wait'
+                                              : 'bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs'
+                                          }`}
+                                        >
+                                          {audioInputStatus.isCalibratingNoise
+                                            ? `Mierzę ciszę... ${Math.round(audioInputStatus.calibrationProgress * 100)}%`
+                                            : '🎙️ Rozpocznij pomiar ciszy (2 s)'}
+                                        </button>
+                                      ) : !audioInputStatus.isCapturingSample ? (
+                                        <button
+                                          type="button"
+                                          disabled={isBusy}
+                                          onClick={() => runCaptureAndLearn(activeExpectedPitches)}
+                                          className="px-3 py-1.5 rounded-lg text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs transition-all"
+                                        >
+                                          🎹 Słuchaj i naucz ({activeExpectedPitches.join(' + ')})
+                                        </button>
+                                      ) : (
+                                        <button
+                                          type="button"
+                                          onClick={() => audioInputService.cancelSampleCapture()}
+                                          className="px-3 py-1.5 rounded-lg text-xs font-bold bg-red-500/15 text-red-600 dark:text-red-400 border border-red-500/30 hover:bg-red-500/25 transition-all"
+                                        >
+                                          Anuluj nasłuch
+                                        </button>
+                                      )}
+
+                                      {guidedStepIdx < guidedSteps.length - 1 && !isBusy && (
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            setGuidedStepIdx(prev => Math.min(guidedSteps.length - 1, prev + 1));
+                                            setLearnReport(null);
+                                            setLearnStatusMessage(null);
+                                          }}
+                                          className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
+                                            isDarkMode ? 'border-zinc-700 text-zinc-300 hover:bg-zinc-800' : 'border-neutral-200 text-neutral-700 hover:bg-neutral-100'
+                                          }`}
+                                        >
+                                          Następny krok →
+                                        </button>
+                                      )}
+                                    </div>
+                                  </div>
+                                </div>
+                              ) : (
+                                /* Custom Chord / Note Set Trainer */
+                                <div className={`p-3 rounded-lg border space-y-2.5 ${
+                                  isDarkMode ? 'bg-zinc-900/80 border-zinc-800' : 'bg-white border-neutral-200'
+                                }`}>
+                                  <div className="text-[11px] text-neutral-500 dark:text-zinc-400">
+                                    Wybierz dowolne 1–5 nut, które chcesz przećwiczyć (np. konkretny akord, który sprawia problem), a następnie zagraj je razem do mikrofonu.
+                                  </div>
+
+                                  {/* Quick Chord Presets */}
+                                  <div className="flex flex-wrap gap-1">
+                                    {customPresets.map(preset => (
+                                      <button
+                                        key={preset.label}
+                                        type="button"
+                                        disabled={isBusy}
+                                        onClick={() => {
+                                          setCustomTargetPitches(preset.notes);
+                                          setLearnReport(null);
+                                          setLearnStatusMessage(null);
+                                        }}
+                                        className={`px-2 py-1 rounded-md text-[10px] font-bold border transition-colors ${
+                                          JSON.stringify(customTargetPitches) === JSON.stringify(preset.notes)
+                                            ? 'bg-indigo-600 text-white border-indigo-600'
+                                            : (isDarkMode ? 'bg-zinc-950 border-zinc-800 text-zinc-300 hover:bg-zinc-800' : 'bg-neutral-50 border-neutral-200 text-neutral-700 hover:bg-neutral-100')
+                                        }`}
+                                      >
+                                        {preset.label}
+                                      </button>
+                                    ))}
+                                  </div>
+
+                                  {/* Octave + Note Toggle Grid */}
+                                  <div className="space-y-1.5">
+                                    <div className="flex items-center justify-between gap-2">
+                                      <span className="text-[10px] font-bold uppercase text-neutral-400 dark:text-zinc-500">
+                                        Oktawa do dodania nut:
+                                      </span>
+                                      <div className="flex items-center gap-1">
+                                        {[2, 3, 4, 5].map(oct => (
+                                          <button
+                                            key={oct}
+                                            type="button"
+                                            disabled={isBusy}
+                                            onClick={() => setCustomPickerOctave(oct)}
+                                            className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
+                                              customPickerOctave === oct
+                                                ? 'bg-indigo-600 text-white border-indigo-600'
+                                                : (isDarkMode ? 'border-zinc-800 text-zinc-400' : 'border-neutral-200 text-neutral-600')
+                                            }`}
+                                          >
+                                            C{oct}
+                                          </button>
+                                        ))}
+                                      </div>
+                                    </div>
+
+                                    <div className="grid grid-cols-6 sm:grid-cols-12 gap-1">
+                                      {octaveNoteNames.map(name => {
+                                        const pitch = `${name}${customPickerOctave}`;
+                                        const selected = customTargetPitches.includes(pitch);
+                                        return (
+                                          <button
+                                            key={pitch}
+                                            type="button"
+                                            disabled={isBusy || (!selected && customTargetPitches.length >= 5)}
+                                            onClick={() => {
+                                              setLearnReport(null);
+                                              setLearnStatusMessage(null);
+                                              setCustomTargetPitches(prev => {
+                                                if (prev.includes(pitch)) {
+                                                  return prev.length > 1 ? prev.filter(x => x !== pitch) : prev;
+                                                }
+                                                if (prev.length >= 5) return prev;
+                                                return [...prev, pitch];
+                                              });
+                                            }}
+                                            className={`py-1 rounded text-[10px] font-mono font-bold border transition-all ${
+                                              selected
+                                                ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                                                : (isDarkMode
+                                                    ? 'bg-zinc-950 border-zinc-800 text-zinc-300 hover:bg-zinc-800 disabled:opacity-40'
+                                                    : 'bg-neutral-50 border-neutral-200 text-neutral-700 hover:bg-neutral-100 disabled:opacity-40')
+                                            }`}
+                                          >
+                                            {pitch}
+                                          </button>
+                                        );
+                                      })}
+                                    </div>
+                                  </div>
+
+                                  {/* Selected Target Set + Learn Action */}
+                                  <div className="pt-1 flex flex-wrap items-center justify-between gap-2">
+                                    <div className="flex flex-wrap items-center gap-1">
+                                      <span className="text-[10px] font-bold text-neutral-400 dark:text-zinc-500 mr-1">Zestaw:</span>
+                                      {customTargetPitches.map(p => (
+                                        <button
+                                          key={p}
+                                          type="button"
+                                          disabled={isBusy || customTargetPitches.length <= 1}
+                                          onClick={() => setCustomTargetPitches(prev => prev.filter(x => x !== p))}
+                                          className="px-2 py-0.5 rounded-md font-mono font-black text-xs bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-500/30 hover:bg-red-500/15 hover:text-red-500 transition-colors"
+                                          title="Kliknij, aby usunąć nutę z zestawu"
+                                        >
+                                          {p}
+                                        </button>
+                                      ))}
+                                    </div>
+
+                                    {!audioInputStatus.isCapturingSample ? (
+                                      <button
+                                        type="button"
+                                        disabled={isBusy || customTargetPitches.length === 0}
+                                        onClick={() => runCaptureAndLearn(customTargetPitches)}
+                                        className="px-3 py-1.5 rounded-lg text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs transition-all"
+                                      >
+                                        🎹 Ucz zestawu ({customTargetPitches.length})
+                                      </button>
+                                    ) : (
+                                      <button
+                                        type="button"
+                                        onClick={() => audioInputService.cancelSampleCapture()}
+                                        className="px-3 py-1.5 rounded-lg text-xs font-bold bg-red-500/15 text-red-600 dark:text-red-400 border border-red-500/30"
+                                      >
+                                        Anuluj nasłuch
+                                      </button>
+                                    )}
+                                  </div>
+                                </div>
+                              )}
+
+                              {/* Live Listening / Recording Banner */}
+                              {audioInputStatus.isCalibratingNoise && (
+                                <div className="mt-2.5 space-y-1">
+                                  <div className="text-[11px] font-semibold text-amber-600 dark:text-amber-400">
+                                    🎙️ Mierzę szum pokoju — zachowaj ciszę ({Math.round(audioInputStatus.calibrationProgress * 100)}%)
+                                  </div>
+                                  <div className="h-1.5 w-full rounded-full bg-neutral-200 dark:bg-zinc-800 overflow-hidden">
+                                    <div
+                                      className="h-full bg-amber-500 transition-all duration-75"
+                                      style={{ width: `${Math.round(audioInputStatus.calibrationProgress * 100)}%` }}
+                                    />
+                                  </div>
+                                </div>
+                              )}
+
+                              {audioInputStatus.isCapturingSample && (
+                                <div className="mt-2.5 p-2.5 rounded-lg bg-indigo-500/10 border border-indigo-500/30 space-y-1.5">
+                                  <div className="flex items-center justify-between text-[11px] font-bold text-indigo-600 dark:text-indigo-300">
+                                    <span>
+                                      {audioInputStatus.captureStage === 'waiting_sound'
+                                        ? `🎧 Czekam aż zagrasz: ${activeExpectedPitches.join(' + ')}...`
+                                        : `🔴 Nagrywam i analizuję widmo (${Math.round(audioInputStatus.captureProgress * 100)}%)`}
+                                    </span>
+                                    <span className="font-mono">
+                                      {audioInputStatus.currentPeakDb > -99 ? `${audioInputStatus.currentPeakDb.toFixed(0)} dB` : ''}
+                                    </span>
+                                  </div>
+                                  <div className="h-1.5 w-full rounded-full bg-neutral-200 dark:bg-zinc-800 overflow-hidden">
+                                    <div
+                                      className={`h-full transition-all duration-75 ${
+                                        audioInputStatus.captureStage === 'waiting_sound' ? 'bg-indigo-400 animate-pulse w-1/3' : 'bg-emerald-500'
+                                      }`}
+                                      style={
+                                        audioInputStatus.captureStage === 'recording'
+                                          ? { width: `${Math.max(8, Math.round(audioInputStatus.captureProgress * 100))}%` }
+                                          : undefined
+                                      }
+                                    />
+                                  </div>
+                                </div>
+                              )}
+
+                              {learnStatusMessage && !isBusy && (
+                                <div className={`mt-2 text-[11px] font-medium ${
+                                  learnStatusMessage.startsWith('Przerwano')
+                                    ? 'text-amber-600 dark:text-amber-400'
+                                    : 'text-emerald-600 dark:text-emerald-400'
+                                }`}>
+                                  {learnStatusMessage.startsWith('Przerwano') ? '⚠️' : '✓'} {learnStatusMessage}
+                                </div>
+                              )}
+
+                              {/* Learning Report Feedback */}
+                              {learnReport && !isBusy && (
+                                <div className={`mt-2.5 p-3 rounded-lg border space-y-2 text-[11px] ${
+                                  learnReport.matchedAllAfter
+                                    ? (isDarkMode ? 'bg-emerald-950/30 border-emerald-500/35' : 'bg-emerald-50/90 border-emerald-200')
+                                    : (isDarkMode ? 'bg-amber-950/25 border-amber-500/35' : 'bg-amber-50/90 border-amber-200')
+                                }`}>
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span className={`font-bold ${
+                                      learnReport.matchedAllAfter ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'
+                                    }`}>
+                                      {learnReport.matchedAllAfter
+                                        ? `✓ Nauczono! Rozpoznano cały zestaw (${learnReport.expectedPitches.join(' + ')})`
+                                        : `⚠️ Wykryto część zestawu — sprawdź szczegóły lub powtórz krok`}
+                                    </span>
+                                  </div>
+
+                                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                    <div>
+                                      <div className="text-[10px] font-bold uppercase text-neutral-500 dark:text-zinc-400 mb-1">
+                                        Przed nauką:
+                                      </div>
+                                      <div className="flex flex-wrap gap-1">
+                                        {learnReport.detectedBefore.length > 0 ? learnReport.detectedBefore.map(p => (
+                                          <span key={p} className="px-1.5 py-0.5 rounded font-mono font-bold bg-zinc-500/15 text-zinc-600 dark:text-zinc-300">
+                                            {p}
+                                          </span>
+                                        )) : <span className="italic text-neutral-400">brak</span>}
+                                      </div>
+                                    </div>
+                                    <div>
+                                      <div className="text-[10px] font-bold uppercase text-neutral-500 dark:text-zinc-400 mb-1">
+                                        Po nauce:
+                                      </div>
+                                      <div className="flex flex-wrap gap-1">
+                                        {learnReport.detectedAfter.length > 0 ? learnReport.detectedAfter.map(p => {
+                                          const isTarget = learnReport.expectedPitches.includes(p);
+                                          return (
+                                            <span
+                                              key={p}
+                                              className={`px-1.5 py-0.5 rounded font-mono font-bold border ${
+                                                isTarget
+                                                  ? 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border-emerald-500/40'
+                                                  : 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30'
+                                              }`}
+                                            >
+                                              {p}
+                                            </span>
+                                          );
+                                        }) : <span className="italic text-neutral-400">brak</span>}
+                                      </div>
+                                    </div>
+                                  </div>
+
+                                  {/* Measured per-note levels */}
+                                  <div className="flex flex-wrap gap-1.5">
+                                    {learnReport.measuredNoteLevels.map(lvl => (
+                                      <span
+                                        key={lvl.pitch}
+                                        className={`px-2 py-0.5 rounded border font-mono text-[10px] ${
+                                          isDarkMode ? 'bg-zinc-900/70 border-zinc-800 text-zinc-300' : 'bg-white border-neutral-200 text-neutral-700'
+                                        }`}
+                                      >
+                                        <strong>{lvl.pitch}</strong> {lvl.db} dB (SNR {lvl.snr}, {Math.round(lvl.strengthRatio * 100)}%)
+                                      </span>
+                                    ))}
+                                  </div>
+
+                                  {/* What got tuned */}
+                                  <ul className="space-y-0.5 text-neutral-600 dark:text-zinc-300 list-disc list-inside">
+                                    {learnReport.adjustmentsSummary.map((line, i) => (
+                                      <li key={i}>{line}</li>
+                                    ))}
+                                  </ul>
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })()}
+
+                        {/* 1. Automatic 2s Room Noise Calibration */}
+                        <div className={`p-3 rounded-xl border ${
+                          isDarkMode ? 'bg-zinc-900/70 border-zinc-800' : 'bg-white border-neutral-200'
+                        }`}>
+                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                            <div>
+                              <div className="text-xs font-bold">Auto-kalibracja ciszy pokoju (2 s)</div>
+                              <div className="text-[11px] text-neutral-500 dark:text-zinc-400">
+                                Ustawia próg odcięcia tuż ponad naturalnym szumem tła w pokoju.
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              disabled={audioInputStatus.isCalibratingNoise || audioInputStatus.isCapturingSample}
+                              onClick={async () => {
+                                setNoiseCalibMessage(null);
+                                const res = await audioInputService.calibrateAmbientSilence(2000);
+                                if (res) {
+                                  setMicCalibration(res.config);
+                                  setNoiseCalibMessage(
+                                    `Skalibrowano! Szum tła: RMS ${res.rmsP95.toFixed(4)} (${res.peakDbP90.toFixed(0)} dB) → ustawiono próg ${res.config.noiseGateRms.toFixed(4)}.`
+                                  );
+                                }
+                              }}
+                              className={`px-3 py-1.5 rounded-lg text-xs font-bold shrink-0 transition-all ${
+                                audioInputStatus.isCalibratingNoise
+                                  ? 'bg-amber-500/20 text-amber-600 dark:text-amber-400 cursor-wait'
+                                  : 'bg-blue-600 hover:bg-blue-700 text-white shadow-xs'
+                              }`}
+                            >
+                              {audioInputStatus.isCalibratingNoise
+                                ? `Mierzę ciszę... ${Math.round(audioInputStatus.calibrationProgress * 100)}%`
+                                : '🎙️ Zmierz ciszę (2 s)'}
+                            </button>
+                          </div>
+
+                          {audioInputStatus.isCalibratingNoise && (
+                            <div className="mt-2 h-1.5 w-full rounded-full bg-neutral-200 dark:bg-zinc-800 overflow-hidden">
+                              <div
+                                className="h-full bg-amber-500 transition-all duration-75"
+                                style={{ width: `${Math.round(audioInputStatus.calibrationProgress * 100)}%` }}
+                              />
+                            </div>
+                          )}
+
+                          {noiseCalibMessage && !audioInputStatus.isCalibratingNoise && (
+                            <div className="mt-2 text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
+                              ✓ {noiseCalibMessage}
+                            </div>
+                          )}
+
+                          {!noiseCalibMessage && micCalibration.lastNoiseCalibrationRms !== null && (
+                            <div className="mt-1.5 text-[10px] text-neutral-400 dark:text-zinc-500">
+                              Ostatni pomiar tła: RMS {micCalibration.lastNoiseCalibrationRms.toFixed(4)}
+                              {micCalibration.lastNoiseCalibrationDb !== null ? ` (${micCalibration.lastNoiseCalibrationDb} dB)` : ''}
+                            </div>
+                          )}
+                        </div>
+
+                        {/* 2. Quick Acoustic Presets */}
+                        <div>
+                          <div className="text-[11px] font-bold text-neutral-500 dark:text-zinc-400 mb-1.5">
+                            Szybkie profile akustyczne:
+                          </div>
+                          <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                            {MIC_CALIBRATION_PRESETS.map((preset) => {
+                              const isSelected =
+                                Math.abs((preset.patch.secondaryVoiceRatio ?? 0) - micCalibration.secondaryVoiceRatio) < 0.005 &&
+                                Math.abs((preset.patch.minPeakDb ?? 0) - micCalibration.minPeakDb) <= 1 &&
+                                Math.abs((preset.patch.bassBoostDb ?? 0) - micCalibration.bassBoostDb) <= 0.5;
+                              return (
+                                <button
+                                  key={preset.id}
+                                  type="button"
+                                  title={preset.description}
+                                  onClick={() => {
+                                    const updated = audioInputService.setMicCalibration(preset.patch);
+                                    setMicCalibration(updated);
+                                  }}
+                                  className={`px-2 py-1.5 rounded-lg text-[11px] font-bold border transition-all text-center ${
+                                    isSelected
+                                      ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                                      : (isDarkMode
+                                          ? 'bg-zinc-900 border-zinc-800 text-zinc-300 hover:bg-zinc-800'
+                                          : 'bg-white border-neutral-200 text-neutral-700 hover:bg-neutral-100')
+                                  }`}
+                                >
+                                  {preset.label}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+
+                        {/* 3. Precision Calibration Sliders */}
+                        <div className={`p-3 rounded-xl border space-y-3 ${
+                          isDarkMode ? 'bg-zinc-900/70 border-zinc-800' : 'bg-white border-neutral-200'
+                        }`}>
+                          {/* Slider: Secondary Voice Sensitivity */}
+                          <div>
+                            <div className="flex items-center justify-between text-[11px] mb-1">
+                              <span className="font-semibold">Czułość cichych składowych w akordzie</span>
+                              <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400">
+                                {Math.round(micCalibration.secondaryVoiceRatio * 100)}% progu
+                              </span>
+                            </div>
+                            <input
+                              type="range"
+                              min={0.03}
+                              max={0.25}
+                              step={0.01}
+                              value={micCalibration.secondaryVoiceRatio}
+                              onChange={(e) => {
+                                const updated = audioInputService.setMicCalibration({ secondaryVoiceRatio: parseFloat(e.target.value) });
+                                setMicCalibration(updated);
+                              }}
+                              className="w-full accent-emerald-500 cursor-pointer"
+                            />
+                            <div className="flex justify-between text-[10px] text-neutral-400 dark:text-zinc-500">
+                              <span>← Wyłapuje najcichsze nuty akordu</span>
+                              <span>Tylko główne głosy →</span>
+                            </div>
+                          </div>
+
+                          {/* Slider: Noise Gate RMS */}
+                          <div>
+                            <div className="flex items-center justify-between text-[11px] mb-1">
+                              <span className="font-semibold">Próg ciszy (Noise Gate RMS)</span>
+                              <span className="font-mono font-bold text-amber-600 dark:text-amber-400">
+                                {micCalibration.noiseGateRms.toFixed(4)}
+                              </span>
+                            </div>
+                            <input
+                              type="range"
+                              min={0.0015}
+                              max={0.020}
+                              step={0.0005}
+                              value={micCalibration.noiseGateRms}
+                              onChange={(e) => {
+                                const updated = audioInputService.setMicCalibration({ noiseGateRms: parseFloat(e.target.value) });
+                                setMicCalibration(updated);
+                              }}
+                              className="w-full accent-amber-500 cursor-pointer"
+                            />
+                            <div className="flex justify-between text-[10px] text-neutral-400 dark:text-zinc-500">
+                              <span>← Bardzo ciche pianino</span>
+                              <span>Mocne odcięcie szumu →</span>
+                            </div>
+                          </div>
+
+                          {/* Slider: Min Peak dB */}
+                          <div>
+                            <div className="flex items-center justify-between text-[11px] mb-1">
+                              <span className="font-semibold">Minimalna głośność dźwięku (dB)</span>
+                              <span className="font-mono font-bold text-blue-600 dark:text-blue-400">
+                                {micCalibration.minPeakDb} dB
+                              </span>
+                            </div>
+                            <input
+                              type="range"
+                              min={-82}
+                              max={-45}
+                              step={1}
+                              value={micCalibration.minPeakDb}
+                              onChange={(e) => {
+                                const updated = audioInputService.setMicCalibration({ minPeakDb: parseInt(e.target.value, 10) });
+                                setMicCalibration(updated);
+                              }}
+                              className="w-full accent-blue-500 cursor-pointer"
+                            />
+                            <div className="flex justify-between text-[10px] text-neutral-400 dark:text-zinc-500">
+                              <span>← Słyszy odległe/ciche tony (-82 dB)</span>
+                              <span>Tylko głośne (-45 dB) →</span>
+                            </div>
+                          </div>
+
+                          {/* Slider: Min SNR dB */}
+                          <div>
+                            <div className="flex items-center justify-between text-[11px] mb-1">
+                              <span className="font-semibold">Kontrast tonu nad szumem (SNR)</span>
+                              <span className="font-mono font-bold text-blue-600 dark:text-blue-400">
+                                {micCalibration.minSnrDb.toFixed(1)} dB
+                              </span>
+                            </div>
+                            <input
+                              type="range"
+                              min={7.5}
+                              max={18.0}
+                              step={0.5}
+                              value={micCalibration.minSnrDb}
+                              onChange={(e) => {
+                                const updated = audioInputService.setMicCalibration({ minSnrDb: parseFloat(e.target.value) });
+                                setMicCalibration(updated);
+                              }}
+                              className="w-full accent-blue-500 cursor-pointer"
+                            />
+                            <div className="flex justify-between text-[10px] text-neutral-400 dark:text-zinc-500">
+                              <span>← Łatwiej łapie gęste akordy</span>
+                              <span>Mniej fałszywych szumów →</span>
+                            </div>
+                          </div>
+
+                          {/* Slider: Octave Suppression */}
+                          <div>
+                            <div className="flex items-center justify-between text-[11px] mb-1">
+                              <span className="font-semibold">Tłumienie ech oktawowych</span>
+                              <span className="font-mono font-bold text-purple-600 dark:text-purple-400">
+                                {Math.round(micCalibration.octaveSuppression * 100)}%
+                              </span>
+                            </div>
+                            <input
+                              type="range"
+                              min={0.05}
+                              max={0.95}
+                              step={0.05}
+                              value={micCalibration.octaveSuppression}
+                              onChange={(e) => {
+                                const updated = audioInputService.setMicCalibration({ octaveSuppression: parseFloat(e.target.value) });
+                                setMicCalibration(updated);
+                              }}
+                              className="w-full accent-purple-500 cursor-pointer"
+                            />
+                            <div className="flex justify-between text-[10px] text-neutral-400 dark:text-zinc-500">
+                              <span>← Łatwiej słyszy oktawy (np. C3+C4)</span>
+                              <span>Odrzuca alikwoty →</span>
+                            </div>
+                          </div>
+
+                          {/* Slider: Bass Boost */}
+                          <div>
+                            <div className="flex items-center justify-between text-[11px] mb-1">
+                              <span className="font-semibold">Wzmocnienie basu (&lt;220 Hz)</span>
+                              <span className="font-mono font-bold text-indigo-600 dark:text-indigo-400">
+                                +{micCalibration.bassBoostDb.toFixed(1)} dB
+                              </span>
+                            </div>
+                            <input
+                              type="range"
+                              min={0}
+                              max={15}
+                              step={0.5}
+                              value={micCalibration.bassBoostDb}
+                              onChange={(e) => {
+                                const updated = audioInputService.setMicCalibration({ bassBoostDb: parseFloat(e.target.value) });
+                                setMicCalibration(updated);
+                              }}
+                              className="w-full accent-indigo-500 cursor-pointer"
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
                 </div>
 
                 {/* MIDI USB Section */}
@@ -5135,7 +6653,7 @@ const getPitchClass = (p: string): number | null => {
                   </div>
 
                   <p className="text-xs text-neutral-500 dark:text-zinc-400 leading-relaxed mb-3">
-                    Podłącz cyfrowe pianino przez kabel USB. Przeglądarka automatycznie odczyta wciskane klawisze bez opóźnień.
+                    Podłącz cyfrowe pianino przez kabel USB. Przeglądarka automatycznie odczyta wciskane klawisze i całe akordy bez opóźnień.
                   </p>
 
                   <div className="flex items-center justify-between text-xs pt-2 border-t border-zinc-800/20 dark:border-zinc-800">
@@ -5742,7 +7260,7 @@ const getPitchClass = (p: string): number | null => {
                     }`}
                   >
                     <ListMusic size={13} />
-                    <span>Melodie ({MELODIES.length})</span>
+                    <span>Melodie ({allMelodies.length})</span>
                   </button>
                 </div>
               </div>
@@ -5750,6 +7268,237 @@ const getPitchClass = (p: string): number | null => {
               {/* Scrollable Body */}
               {settingsModalTab === 'melodies' ? (
                 <div className="p-4 overflow-y-auto space-y-3 custom-scrollbar">
+                  {/* MIDI Import Bar & Hidden Input */}
+                  <input
+                    ref={midiFileInputRef}
+                    type="file"
+                    accept=".mid,.midi,audio/midi,audio/x-midi"
+                    className="hidden"
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = '';
+                      if (!file) return;
+                      setMidiImportError(null);
+                      try {
+                        const buf = await file.arrayBuffer();
+                        const parsed = parseMidiArrayBuffer(buf, file.name);
+                        setMidiPreviewParsed(parsed);
+                        setMidiImportTitle(file.name.replace(/\.(mid|midi)$/i, ''));
+                        setMidiImportKey(parsed.detectedKeySignature);
+                        setMidiImportGrid('1/8');
+                        setMidiImportSplit('auto');
+                        setMidiImportTrackIndices(parsed.tracks.map(t => t.index));
+                      } catch (err) {
+                        setMidiPreviewParsed(null);
+                        setMidiImportError(
+                          err instanceof Error ? err.message : 'Nie udało się odczytać pliku MIDI.'
+                        );
+                      }
+                    }}
+                  />
+
+                  <div className={`p-3 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 ${
+                    isDarkMode ? 'bg-zinc-950/80 border-zinc-800' : 'bg-neutral-50 border-neutral-200'
+                  }`}>
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold">Importuj partyturę z pliku MIDI (.mid)</div>
+                      <div className={`text-[11px] ${isDarkMode ? 'text-zinc-400' : 'text-neutral-500'}`}>
+                        Obsługuje całe nuty, półnuty, ćwierćnuty, ósemki, szesnastki i pauzy — ćwiczenie krok po kroku.
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => midiFileInputRef.current?.click()}
+                      className="px-3 py-1.5 rounded-lg text-xs font-bold bg-indigo-600 hover:bg-indigo-500 text-white flex items-center justify-center gap-1.5 shrink-0 cursor-pointer transition-colors"
+                    >
+                      <Upload size={13} />
+                      <span>Wybierz plik MIDI</span>
+                    </button>
+                  </div>
+
+                  {midiImportError && (
+                    <div className="p-2.5 rounded-xl bg-red-500/10 border border-red-500/30 text-red-500 text-xs">
+                      {midiImportError}
+                    </div>
+                  )}
+
+                  {/* Interactive MIDI Import Preview & Quantization Setup */}
+                  {midiPreviewParsed && (
+                    <div className={`p-3.5 rounded-xl border space-y-3 ${
+                      isDarkMode ? 'bg-indigo-950/30 border-indigo-500/40' : 'bg-indigo-50/80 border-indigo-200'
+                    }`}>
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <div className="text-xs font-bold">Podgląd importu MIDI: {midiPreviewParsed.fileName}</div>
+                          <div className={`text-[11px] mt-0.5 ${isDarkMode ? 'text-zinc-400' : 'text-neutral-600'}`}>
+                            Metrum {midiPreviewParsed.timeSignature.numerator}/{midiPreviewParsed.timeSignature.denominator} · ~{midiPreviewParsed.bpm} BPM · Tonacja wykryta: {midiPreviewParsed.detectedKeySignature} ({midiPreviewParsed.keySource === 'meta' ? 'z pliku' : 'oszacowana'})
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setMidiPreviewParsed(null)}
+                          className={`p-1 rounded-md text-xs ${isDarkMode ? 'text-zinc-400 hover:bg-zinc-800' : 'text-neutral-500 hover:bg-neutral-200'}`}
+                          title="Zamknij podgląd importu"
+                        >
+                          <X size={14} />
+                        </button>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                        <div>
+                          <label className="block text-[11px] font-semibold mb-1">Nazwa melodii</label>
+                          <input
+                            type="text"
+                            value={midiImportTitle}
+                            onChange={(e) => setMidiImportTitle(e.target.value)}
+                            placeholder="Nazwa utworu"
+                            className={`w-full px-2.5 py-1.5 rounded-lg border text-xs outline-none ${
+                              isDarkMode ? 'bg-zinc-900 border-zinc-700 text-zinc-100' : 'bg-white border-neutral-300 text-neutral-900'
+                            }`}
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block text-[11px] font-semibold mb-1">Tonacja zapisu</label>
+                          <select
+                            value={midiImportKey}
+                            onChange={(e) => setMidiImportKey(e.target.value as MelodyKeySignature)}
+                            className={`w-full px-2.5 py-1.5 rounded-lg border text-xs outline-none ${
+                              isDarkMode ? 'bg-zinc-900 border-zinc-700 text-zinc-100' : 'bg-white border-neutral-300 text-neutral-900'
+                            }`}
+                          >
+                            {ALL_MELODY_KEYS.map((k) => (
+                              <option key={k} value={k}>
+                                {k === midiPreviewParsed.detectedKeySignature ? `${k} (wykryta)` : k}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        <div>
+                          <label className="block text-[11px] font-semibold mb-1">Dokładność rytmu (kwantyzacja)</label>
+                          <div className={`grid grid-cols-2 gap-1 p-0.5 rounded-lg border ${
+                            isDarkMode ? 'bg-zinc-900 border-zinc-700' : 'bg-white border-neutral-300'
+                          }`}>
+                            {([
+                              { id: '1/8' as const, label: 'Ósemki (1/8)' },
+                              { id: '1/16' as const, label: 'Szesnastki (1/16)' },
+                            ]).map(opt => (
+                              <button
+                                key={opt.id}
+                                type="button"
+                                onClick={() => setMidiImportGrid(opt.id)}
+                                className={`py-1 px-2 rounded-md text-[11px] font-bold transition-colors cursor-pointer ${
+                                  midiImportGrid === opt.id
+                                    ? 'bg-indigo-600 text-white'
+                                    : (isDarkMode ? 'text-zinc-400 hover:text-zinc-200' : 'text-neutral-600 hover:text-neutral-900')
+                                }`}
+                              >
+                                {opt.label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        <div>
+                          <label className="block text-[11px] font-semibold mb-1">Podział na ręce (klucze)</label>
+                          <select
+                            value={midiImportSplit}
+                            onChange={(e) => setMidiImportSplit(e.target.value as MidiHandSplitMode)}
+                            className={`w-full px-2.5 py-1.5 rounded-lg border text-xs outline-none ${
+                              isDarkMode ? 'bg-zinc-900 border-zinc-700 text-zinc-100' : 'bg-white border-neutral-300 text-neutral-900'
+                            }`}
+                          >
+                            <option value="auto">Automatyczny (ścieżki / C4)</option>
+                            <option value="split-c4">Podział na C4 (góra/dół)</option>
+                            <option value="treble-only">Tylko klucz wiolinowy</option>
+                            <option value="bass-only">Tylko klucz basowy</option>
+                          </select>
+                        </div>
+                      </div>
+
+                      {/* Track selector when MIDI contains multiple melodic tracks */}
+                      {midiPreviewParsed.tracks.length > 1 && (
+                        <div>
+                          <div className="text-[11px] font-semibold mb-1">Ścieżki do wczytania:</div>
+                          <div className="flex flex-wrap gap-1.5">
+                            {midiPreviewParsed.tracks.map(t => {
+                              const checked = midiImportTrackIndices.includes(t.index);
+                              return (
+                                <button
+                                  key={t.index}
+                                  type="button"
+                                  onClick={() => {
+                                    setMidiImportTrackIndices(prev => {
+                                      if (prev.includes(t.index)) {
+                                        return prev.length > 1 ? prev.filter(i => i !== t.index) : prev;
+                                      }
+                                      return [...prev, t.index];
+                                    });
+                                  }}
+                                  className={`px-2 py-1 rounded-md border text-[11px] font-semibold flex items-center gap-1.5 cursor-pointer transition-colors ${
+                                    checked
+                                      ? 'bg-indigo-600 text-white border-indigo-600'
+                                      : (isDarkMode ? 'bg-zinc-900 border-zinc-700 text-zinc-400' : 'bg-white border-neutral-300 text-neutral-600')
+                                  }`}
+                                >
+                                  <span>{t.name} ({t.noteCount})</span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+
+                      {midiPreviewBuilt && (
+                        <div className="pt-2 border-t border-indigo-500/20 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                          <div className={`text-[11px] ${isDarkMode ? 'text-zinc-300' : 'text-neutral-700'}`}>
+                            Wynik: <strong>{midiPreviewBuilt.melody.measures.length}</strong> taktów ·{' '}
+                            <strong>{countMelodyTotalNotes(midiPreviewBuilt.melody)}</strong> nut ·{' '}
+                            wartości:{' '}
+                            {midiPreviewBuilt.usedDurations
+                              .map(d =>
+                                d === 'whole' ? 'całe nuty'
+                                  : d === 'half' ? 'półnuty'
+                                  : d === 'quarter' ? 'ćwierćnuty'
+                                  : d === 'eighth' ? 'ósemki'
+                                  : 'szesnastki'
+                              )
+                              .join(', ')}
+                            {midiPreviewBuilt.truncatedMeasures > 0 ? ` (skrócono o ${midiPreviewBuilt.truncatedMeasures} końcowych taktów do limitu 120)` : ''}
+                          </div>
+
+                          <div className="flex items-center gap-2 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => setMidiPreviewParsed(null)}
+                              className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer ${
+                                isDarkMode ? 'border-zinc-700 text-zinc-300 hover:bg-zinc-800' : 'border-neutral-300 text-neutral-700 hover:bg-neutral-100'
+                              }`}
+                            >
+                              Anuluj
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const newMelody = midiPreviewBuilt.melody;
+                                const nextList = [newMelody, ...importedMelodies];
+                                allMelodiesRef.current = [...nextList, ...MELODIES];
+                                setImportedMelodies(nextList);
+                                setMidiPreviewParsed(null);
+                                setMidiImportError(null);
+                                handleSelectMelody(newMelody.id, false);
+                              }}
+                              className="px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer transition-colors"
+                            >
+                              Zapisz i otwórz partyturę
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
                   {/* Difficulty Filter */}
                   <div className="flex items-center gap-1.5 flex-wrap">
                     {(['Wszystkie', 'Łatwa', 'Średnia', 'Zaawansowana'] as const).map((diff) => {
@@ -5773,7 +7522,7 @@ const getPitchClass = (p: string): number | null => {
 
                   {/* Melodies List */}
                   <div className="space-y-2">
-                    {MELODIES.filter(m => melodyDifficultyFilter === 'Wszystkie' || m.difficulty === melodyDifficultyFilter).map((melody) => {
+                    {allMelodies.filter(m => melodyDifficultyFilter === 'Wszystkie' || m.difficulty === melodyDifficultyFilter).map((melody) => {
                       const isActive = activeMelody?.id === melody.id;
                       const chosenKey = getMelodyTargetKey(melody, melodyKeyOverrides);
                       const isTransposed = chosenKey !== melody.keySignature;
@@ -5804,6 +7553,11 @@ const getPitchClass = (p: string): number | null => {
                               <span className="text-sm font-black tracking-tight truncate">
                                 {melody.title}
                               </span>
+                              {melody.isImported && (
+                                <span className={`text-[10px] font-bold ${isDarkMode ? 'text-indigo-300' : 'text-indigo-600'}`}>
+                                  · MIDI
+                                </span>
+                              )}
                               {isActive && (
                                 <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded-full bg-indigo-600 text-white">
                                   Aktywna
@@ -5869,21 +7623,44 @@ const getPitchClass = (p: string): number | null => {
                               ) : null}
                             </div>
                           </div>
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleSelectMelody(melody.id);
-                            }}
-                            aria-label={`Wybierz ${melody.title}`}
-                            className={`p-2 rounded-xl shrink-0 self-center cursor-pointer ${
-                              isActive
-                                ? 'bg-indigo-600 text-white'
-                                : (isDarkMode ? 'bg-zinc-900 text-zinc-400 hover:text-white' : 'bg-white text-neutral-500 hover:text-neutral-900 border border-neutral-200')
-                            }`}
-                          >
-                            <Play size={14} />
-                          </button>
+                          <div className="flex items-center gap-1.5 shrink-0 self-center">
+                            {melody.isImported && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  const nextList = importedMelodies.filter(im => im.id !== melody.id);
+                                  allMelodiesRef.current = [...nextList, ...MELODIES];
+                                  setImportedMelodies(nextList);
+                                  if (activeMelody?.id === melody.id) {
+                                    handleSelectMelody(MELODIES[0].id, false);
+                                  }
+                                }}
+                                aria-label={`Usuń zaimportowaną melodię ${melody.title}`}
+                                title="Usuń zaimportowaną melodię"
+                                className={`p-2 rounded-xl cursor-pointer transition-colors ${
+                                  isDarkMode ? 'bg-zinc-900 text-zinc-500 hover:text-red-400' : 'bg-white text-neutral-400 hover:text-red-600 border border-neutral-200'
+                                }`}
+                              >
+                                <Trash2 size={14} />
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleSelectMelody(melody.id);
+                              }}
+                              aria-label={`Wybierz ${melody.title}`}
+                              className={`p-2 rounded-xl cursor-pointer ${
+                                isActive
+                                  ? 'bg-indigo-600 text-white'
+                                  : (isDarkMode ? 'bg-zinc-900 text-zinc-400 hover:text-white' : 'bg-white text-neutral-500 hover:text-neutral-900 border border-neutral-200')
+                              }`}
+                            >
+                              <Play size={14} />
+                            </button>
+                          </div>
                         </div>
                       );
                     })}

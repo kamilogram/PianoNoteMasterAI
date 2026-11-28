@@ -31,13 +31,42 @@ export const ALL_MELODY_KEYS: MelodyKeySignature[] = [
   'Gb Major',
 ];
 
+export type NoteDuration = 'whole' | 'half' | 'quarter' | 'eighth' | 'sixteenth';
+
 export interface MelodyBeatDef {
   treble?: string[];
   bass?: string[];
 }
 
+export interface MelodyTimedNoteDef {
+  pitch: string;
+  duration: NoteDuration;
+  dotted?: boolean;
+}
+
+export interface MelodyEventDef {
+  /** Offset in quarter-note beats from start of measure (e.g. 0, 0.5, 1, 1.5, 2...) */
+  offsetBeats: number;
+  treble?: MelodyTimedNoteDef[];
+  bass?: MelodyTimedNoteDef[];
+}
+
+export interface MelodyRestDef {
+  offsetBeats: number;
+  clef: 'treble' | 'bass';
+  duration: NoteDuration;
+  dotted?: boolean;
+}
+
 export interface MelodyMeasureDef {
-  beats: [MelodyBeatDef, MelodyBeatDef, MelodyBeatDef, MelodyBeatDef];
+  beats?: [MelodyBeatDef, MelodyBeatDef, MelodyBeatDef, MelodyBeatDef];
+  events?: MelodyEventDef[];
+  rests?: MelodyRestDef[];
+}
+
+export interface MelodyTimeSignature {
+  numerator: number;
+  denominator: number;
 }
 
 export interface MelodyDefinition {
@@ -48,6 +77,9 @@ export interface MelodyDefinition {
   keySignature: MelodyKeySignature;
   maxNotesPerBeat: number;
   usesAccidentals: boolean;
+  timeSignature?: MelodyTimeSignature;
+  isImported?: boolean;
+  bpm?: number;
   measures: MelodyMeasureDef[];
 }
 
@@ -61,6 +93,17 @@ export interface CompiledMelodyNote {
   isMissed?: boolean;
   isHit?: boolean;
   accidental?: '♯' | '♭' | '♮' | null;
+  duration?: NoteDuration;
+  dotted?: boolean;
+  offsetBeats?: number;
+}
+
+export interface CompiledMelodyRest {
+  id: number;
+  x: number;
+  clef: 'treble' | 'bass';
+  duration: NoteDuration;
+  dotted?: boolean;
 }
 
 const LETTERS = ['C', 'D', 'E', 'F', 'G', 'A', 'B'];
@@ -154,18 +197,29 @@ function computeTranspositionParams(
   let minMidi = 127;
   let maxMidi = 0;
   for (const measure of melody.measures) {
-    for (const beat of measure.beats) {
-      for (const token of [...(beat.treble || []), ...(beat.bass || [])]) {
-        const p = parseMelodyToken(token);
-        const midi = getTokenMidi(p.letter, p.mod, p.octave);
-        if (midi < minMidi) minMidi = midi;
-        if (midi > maxMidi) maxMidi = midi;
+    if (measure.events && measure.events.length > 0) {
+      for (const ev of measure.events) {
+        for (const item of [...(ev.treble || []), ...(ev.bass || [])]) {
+          const p = parseMelodyToken(item.pitch);
+          const midi = getTokenMidi(p.letter, p.mod, p.octave);
+          if (midi < minMidi) minMidi = midi;
+          if (midi > maxMidi) maxMidi = midi;
+        }
+      }
+    } else if (measure.beats) {
+      for (const beat of measure.beats) {
+        for (const token of [...(beat.treble || []), ...(beat.bass || [])]) {
+          const p = parseMelodyToken(token);
+          const midi = getTokenMidi(p.letter, p.mod, p.octave);
+          if (midi < minMidi) minMidi = midi;
+          if (midi > maxMidi) maxMidi = midi;
+        }
       }
     }
   }
 
-  const srcInfo = KEY_TONIC_INFO[melody.keySignature];
-  const tgtInfo = KEY_TONIC_INFO[targetKey];
+  const srcInfo = KEY_TONIC_INFO[melody.keySignature] || KEY_TONIC_INFO['C Major'];
+  const tgtInfo = KEY_TONIC_INFO[targetKey] || KEY_TONIC_INFO['C Major'];
   const rawDiff = (((tgtInfo.semitone - srcInfo.semitone) % 12) + 12) % 12;
 
   const candidates = Array.from(
@@ -217,20 +271,24 @@ export function getMelodyEffectiveUsesAccidentals(
   return false;
 }
 
-export function compileMelodyMeasure(
+export function compileMelodyMeasureWithRests(
   melody: MelodyDefinition,
   measureIndex: number,
   targetKeySignature?: MelodyKeySignature
-): CompiledMelodyNote[] {
+): {
+  notes: CompiledMelodyNote[];
+  rests: CompiledMelodyRest[];
+  hasExplicitRests: boolean;
+} {
   const measureDef = melody.measures[measureIndex];
-  if (!measureDef) return [];
+  if (!measureDef) return { notes: [], rests: [], hasExplicitRests: false };
 
   const effectiveKey = targetKeySignature || melody.keySignature;
   const { semitoneShift, stepShift } = computeTranspositionParams(melody, effectiveKey);
   const sig = KEY_SIGNATURE_ACCIDENTALS[effectiveKey] || { sharps: [], flats: [] };
-  const beatXs = [300, 500, 700, 900];
   const measureAccidentals = new Map<string, 'sharp' | 'flat' | 'natural'>();
   const compiled: CompiledMelodyNote[] = [];
+  const compiledRests: CompiledMelodyRest[] = [];
   const baseId = Date.now() + measureIndex * 100;
   let noteSeq = 0;
 
@@ -249,16 +307,135 @@ export function compileMelodyMeasure(
     [{ letter: 'B', mod: 'natural', octDelta: 0 }], // 11: B
   ];
 
-  measureDef.beats.forEach((beat, beatIndex) => {
-    const xPos = beatXs[beatIndex];
-    const groups: Array<{ clef: 'treble' | 'bass'; tokens: string[] }> = [
-      { clef: 'treble', tokens: beat.treble || [] },
-      { clef: 'bass', tokens: beat.bass || [] },
+  // Normalize measure into unified timed events
+  const ts = melody.timeSignature || { numerator: 4, denominator: 4 };
+  const measureBeats = Math.max(1, (ts.numerator * 4) / ts.denominator);
+  const isEventMeasure = Boolean(measureDef.events);
+
+  interface NormalizedSlot {
+    offsetBeats: number;
+    xPos: number;
+    treble: MelodyTimedNoteDef[];
+    bass: MelodyTimedNoteDef[];
+  }
+
+  let slots: NormalizedSlot[] = [];
+
+  if (measureDef.events) {
+    const sortedEvents = [...measureDef.events]
+      .filter(ev => (ev.treble && ev.treble.length > 0) || (ev.bass && ev.bass.length > 0))
+      .sort((a, b) => a.offsetBeats - b.offsetBeats);
+
+    // Reserve left area for clef + key signature + optional time signature + first accidental clearance
+    const sigCount = sig.sharps.length + sig.flats.length;
+    const sigEndX = 100 + sigCount * 24 + (melody.timeSignature ? 46 : 16);
+    const startX = Math.max(melody.timeSignature ? 305 : 285, sigEndX + 48);
+    const endX = 930;
+    const usableSpan = endX - startX;
+
+    // Initial proportional X based on beat position inside measure
+    const rawXs = sortedEvents.map(ev =>
+      startX + (Math.max(0, Math.min(measureBeats - 0.125, ev.offsetBeats)) / measureBeats) * usableSpan
+    );
+
+    // Enforce minimum horizontal clearance between sequential attack columns so dense 1/8 & 1/16 passages never collide
+    const minGap = sortedEvents.length > 1
+      ? Math.min(44, Math.floor((endX - startX) / Math.max(1, sortedEvents.length - 1)) - 2)
+      : 44;
+
+    for (let i = 1; i < rawXs.length; i++) {
+      if (rawXs[i] - rawXs[i - 1] < minGap) {
+        rawXs[i] = rawXs[i - 1] + minGap;
+      }
+    }
+    // Compress smoothly back into [startX, endX] if pushed past endX
+    if (rawXs.length > 1 && rawXs[rawXs.length - 1] > endX) {
+      const overflow = rawXs[rawXs.length - 1] - endX;
+      const firstX = rawXs[0];
+      const currentSpan = Math.max(1, rawXs[rawXs.length - 1] - firstX);
+      const targetSpan = Math.max(1, (endX - firstX));
+      for (let i = 0; i < rawXs.length; i++) {
+        rawXs[i] = firstX + ((rawXs[i] - firstX) / currentSpan) * targetSpan;
+      }
+      void overflow;
+    }
+
+    slots = sortedEvents.map((ev, idx) => ({
+      offsetBeats: ev.offsetBeats,
+      xPos: Math.round(rawXs[idx]),
+      treble: ev.treble || [],
+      bass: ev.bass || [],
+    }));
+
+    // Map rests onto the same beat -> X coordinate mapping (interpolated against slots or linear grid)
+    if (measureDef.rests && measureDef.rests.length > 0) {
+      const mapOffsetToX = (offset: number): number => {
+        if (slots.length === 0) {
+          return Math.round(startX + (offset / measureBeats) * usableSpan);
+        }
+        // Check exact or nearest bracketing event offsets
+        for (let i = 0; i < slots.length; i++) {
+          if (Math.abs(slots[i].offsetBeats - offset) < 0.01) {
+            return slots[i].xPos;
+          }
+        }
+        let prevIdx = -1;
+        let nextIdx = -1;
+        for (let i = 0; i < slots.length; i++) {
+          if (slots[i].offsetBeats < offset) prevIdx = i;
+          if (slots[i].offsetBeats > offset && nextIdx === -1) nextIdx = i;
+        }
+        if (prevIdx !== -1 && nextIdx !== -1) {
+          const t = (offset - slots[prevIdx].offsetBeats) / Math.max(0.01, slots[nextIdx].offsetBeats - slots[prevIdx].offsetBeats);
+          return Math.round(slots[prevIdx].xPos + t * (slots[nextIdx].xPos - slots[prevIdx].xPos));
+        }
+        if (prevIdx !== -1) {
+          const prevOff = slots[prevIdx].offsetBeats;
+          const prevX = slots[prevIdx].xPos;
+          const remBeats = Math.max(0.25, measureBeats - prevOff);
+          const t = (offset - prevOff) / remBeats;
+          return Math.round(prevX + t * (endX - prevX));
+        }
+        if (nextIdx !== -1) {
+          const nextOff = slots[nextIdx].offsetBeats;
+          const nextX = slots[nextIdx].xPos;
+          const t = offset / Math.max(0.25, nextOff);
+          return Math.round(startX + t * (nextX - startX));
+        }
+        return Math.round(startX + (offset / measureBeats) * usableSpan);
+      };
+
+      measureDef.rests.forEach((r, rIdx) => {
+        const rx = r.duration === 'whole' ? 580 : mapOffsetToX(r.offsetBeats);
+        compiledRests.push({
+          id: baseId + 9000 + rIdx,
+          x: rx,
+          clef: r.clef,
+          duration: r.duration,
+          dotted: r.dotted,
+        });
+      });
+    }
+  } else if (measureDef.beats) {
+    const beatXs = [300, 500, 700, 900];
+    slots = measureDef.beats.map((b, beatIndex) => ({
+      offsetBeats: beatIndex,
+      xPos: beatXs[beatIndex] ?? 300 + beatIndex * 200,
+      treble: (b.treble || []).map(p => ({ pitch: p, duration: 'quarter' as NoteDuration })),
+      bass: (b.bass || []).map(p => ({ pitch: p, duration: 'quarter' as NoteDuration })),
+    }));
+  }
+
+  slots.forEach((slot, beatIndex) => {
+    const xPos = slot.xPos;
+    const groups: Array<{ clef: 'treble' | 'bass'; notes: MelodyTimedNoteDef[] }> = [
+      { clef: 'treble', notes: slot.treble },
+      { clef: 'bass', notes: slot.bass },
     ];
 
-    groups.forEach(({ clef, tokens }) => {
-      const prelim = tokens.map((token) => {
-        const parsed = parseMelodyToken(token);
+    groups.forEach(({ clef, notes: timedNotes }) => {
+      const prelim = timedNotes.map((timed) => {
+        const parsed = parseMelodyToken(timed.pitch);
         const srcMidi = getTokenMidi(parsed.letter, parsed.mod, parsed.octave);
         const targetMidi = srcMidi + semitoneShift;
 
@@ -288,7 +465,14 @@ export function compileMelodyMeasure(
           mod = res.offset === 1 ? 'sharp' : res.offset === -1 ? 'flat' : 'natural';
         }
 
-        return { letter, octave, mod, targetMidi };
+        return {
+          letter,
+          octave,
+          mod,
+          targetMidi,
+          duration: timed.duration,
+          dotted: timed.dotted,
+        };
       });
 
       // If transposition caused an enharmonic visual second (adjacent diatonic steps in the same chord),
@@ -314,6 +498,8 @@ export function compileMelodyMeasure(
               octave: baseOct + o.octDelta,
               mod: o.mod,
               targetMidi: item.targetMidi,
+              duration: item.duration,
+              dotted: item.dotted,
             }));
             // Keep original spelling first, then key-consistent alternatives
             const sortedAlts = [
@@ -349,7 +535,7 @@ export function compileMelodyMeasure(
         }
       }
 
-      prelim.forEach(({ letter, octave, mod, targetMidi }) => {
+      prelim.forEach(({ letter, octave, mod, targetMidi, duration, dotted }) => {
         const displayPitch = `${letter}${octave}`;
         const actualPitch = midiToCanonicalActualPitch(targetMidi);
 
@@ -381,24 +567,142 @@ export function compileMelodyMeasure(
           beatIndex,
           clef,
           accidental,
+          duration,
+          dotted,
+          offsetBeats: slot.offsetBeats,
         });
       });
     });
   });
 
-  return compiled;
+  return {
+    notes: compiled,
+    rests: compiledRests,
+    hasExplicitRests: isEventMeasure,
+  };
+}
+
+export function compileMelodyMeasure(
+  melody: MelodyDefinition,
+  measureIndex: number,
+  targetKeySignature?: MelodyKeySignature
+): CompiledMelodyNote[] {
+  return compileMelodyMeasureWithRests(melody, measureIndex, targetKeySignature).notes;
 }
 
 export function countMelodyTotalNotes(melody: MelodyDefinition): number {
   return melody.measures.reduce((total, m) => {
-    return (
-      total +
-      m.beats.reduce(
-        (bTotal, b) => bTotal + (b.treble?.length || 0) + (b.bass?.length || 0),
-        0
-      )
-    );
+    if (m.events) {
+      return (
+        total +
+        m.events.reduce(
+          (eTotal, ev) => eTotal + (ev.treble?.length || 0) + (ev.bass?.length || 0),
+          0
+        )
+      );
+    }
+    if (m.beats) {
+      return (
+        total +
+        m.beats.reduce(
+          (bTotal, b) => bTotal + (b.treble?.length || 0) + (b.bass?.length || 0),
+          0
+        )
+      );
+    }
+    return total;
   }, 0);
+}
+
+interface ComposedVoiceEntry {
+  offset: number;
+  pitches: string[];
+  duration: NoteDuration;
+  dotted?: boolean;
+}
+
+interface ComposedRestEntry {
+  offset: number;
+  duration: NoteDuration;
+  dotted?: boolean;
+}
+
+const mn = (
+  offset: number,
+  pitchOrPitches: string | string[],
+  duration: NoteDuration = 'quarter',
+  dotted = false
+): ComposedVoiceEntry => ({
+  offset,
+  pitches: Array.isArray(pitchOrPitches) ? pitchOrPitches : [pitchOrPitches],
+  duration,
+  ...(dotted ? { dotted: true } : {}),
+});
+
+const mr = (
+  offset: number,
+  duration: NoteDuration = 'quarter',
+  dotted = false
+): ComposedRestEntry => ({
+  offset,
+  duration,
+  ...(dotted ? { dotted: true } : {}),
+});
+
+function composeMeasure(
+  treble: ComposedVoiceEntry[],
+  bass: ComposedVoiceEntry[],
+  trebleRests: ComposedRestEntry[] = [],
+  bassRests: ComposedRestEntry[] = []
+): MelodyMeasureDef {
+  const byOffset = new Map<number, MelodyEventDef>();
+  const getOrCreate = (offsetBeats: number): MelodyEventDef => {
+    const key = Math.round(offsetBeats * 1000) / 1000;
+    let ev = byOffset.get(key);
+    if (!ev) {
+      ev = { offsetBeats: key };
+      byOffset.set(key, ev);
+    }
+    return ev;
+  };
+
+  for (const item of treble) {
+    const ev = getOrCreate(item.offset);
+    const timed = item.pitches.map<MelodyTimedNoteDef>((pitch) =>
+      item.dotted
+        ? { pitch, duration: item.duration, dotted: true }
+        : { pitch, duration: item.duration }
+    );
+    ev.treble = ev.treble ? [...ev.treble, ...timed] : timed;
+  }
+
+  for (const item of bass) {
+    const ev = getOrCreate(item.offset);
+    const timed = item.pitches.map<MelodyTimedNoteDef>((pitch) =>
+      item.dotted
+        ? { pitch, duration: item.duration, dotted: true }
+        : { pitch, duration: item.duration }
+    );
+    ev.bass = ev.bass ? [...ev.bass, ...timed] : timed;
+  }
+
+  const events = Array.from(byOffset.values()).sort((a, b) => a.offsetBeats - b.offsetBeats);
+  const rests: MelodyRestDef[] = [
+    ...trebleRests.map((r) => ({
+      offsetBeats: r.offset,
+      clef: 'treble' as const,
+      duration: r.duration,
+      ...(r.dotted ? { dotted: true } : {}),
+    })),
+    ...bassRests.map((r) => ({
+      offsetBeats: r.offset,
+      clef: 'bass' as const,
+      duration: r.duration,
+      ...(r.dotted ? { dotted: true } : {}),
+    })),
+  ];
+
+  return rests.length > 0 ? { events, rests } : { events };
 }
 
 export const MELODIES: MelodyDefinition[] = [
@@ -1402,6 +1706,740 @@ export const MELODIES: MelodyDefinition[] = [
           { treble: ['C5', 'E5', 'Bb5'], bass: ['C2', 'C3'] },
         ],
       },
+    ],
+  },
+  {
+    id: 'kolysanka-gwiazd',
+    title: 'Kołysanka Pod Gwiazdami',
+    subtitle: 'Kompozycja własna • Całe nuty, półnuty i ćwierćnuty w spokojnym metrum 4/4',
+    difficulty: 'Łatwa',
+    keySignature: 'C Major',
+    timeSignature: { numerator: 4, denominator: 4 },
+    bpm: 72,
+    maxNotesPerBeat: 2,
+    usesAccidentals: false,
+    measures: [
+      composeMeasure(
+        [mn(0, 'E4', 'quarter'), mn(1, 'G4', 'quarter'), mn(2, 'C5', 'half')],
+        [mn(0, 'C3', 'whole')]
+      ),
+      composeMeasure(
+        [mn(0, 'B4', 'half'), mn(2, 'A4', 'quarter'), mn(3, 'G4', 'quarter')],
+        [mn(0, 'G3', 'half'), mn(2, 'F3', 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'F4', 'quarter'), mn(1, 'E4', 'quarter'), mn(2, 'D4', 'half')],
+        [mn(0, 'A3', 'half'), mn(2, 'G3', 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'E4', 'half'), mn(2, 'G4', 'quarter')],
+        [mn(0, 'C3', 'half')],
+        [mr(3, 'quarter')],
+        [mr(2, 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'A4', 'quarter'), mn(1, 'C5', 'quarter'), mn(2, 'B4', 'half')],
+        [mn(0, 'F3', 'whole')]
+      ),
+      composeMeasure(
+        [mn(0, 'G4', 'quarter'), mn(1, 'A4', 'quarter'), mn(2, 'F4', 'quarter'), mn(3, 'D4', 'quarter')],
+        [mn(0, 'E3', 'half'), mn(2, 'G3', 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'E4', 'half'), mn(2, 'F4', 'quarter'), mn(3, 'D4', 'quarter')],
+        [mn(0, 'C3', 'half'), mn(2, 'G2', 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'C4', 'whole')],
+        [mn(0, 'C3', 'whole')]
+      ),
+    ],
+  },
+  {
+    id: 'zegar-dziadka',
+    title: 'Zegar Dziadka',
+    subtitle: 'Kompozycja własna • Rytmiczne metrum 2/4 z ósemkami i pauzami w G-dur',
+    difficulty: 'Łatwa',
+    keySignature: 'G Major',
+    timeSignature: { numerator: 2, denominator: 4 },
+    bpm: 88,
+    maxNotesPerBeat: 3,
+    usesAccidentals: false,
+    measures: [
+      composeMeasure(
+        [mn(0, 'D5', 'eighth'), mn(0.5, 'B4', 'eighth'), mn(1, 'G4', 'quarter')],
+        [mn(0, 'G2', 'quarter'), mn(1, 'D3', 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'A4', 'eighth'), mn(0.5, 'F#4', 'eighth'), mn(1, 'D4', 'quarter')],
+        [mn(0, 'D3', 'quarter')],
+        [],
+        [mr(1, 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'G4', 'eighth'), mn(0.5, 'A4', 'eighth'), mn(1, 'B4', 'eighth'), mn(1.5, 'C5', 'eighth')],
+        [mn(0, 'G2', 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'D5', 'quarter')],
+        [mn(0, 'D3', 'quarter'), mn(1, 'B2', 'eighth'), mn(1.5, 'G2', 'eighth')],
+        [mr(1, 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'E5', 'eighth'), mn(0.5, 'C5', 'eighth'), mn(1, 'A4', 'quarter')],
+        [mn(0, 'C3', 'quarter'), mn(1, 'A2', 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'D5', 'eighth'), mn(0.5, 'B4', 'eighth'), mn(1, 'G4', 'quarter')],
+        [mn(0, 'B2', 'quarter'), mn(1, 'G2', 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'A4', 'eighth'), mn(0.5, 'B4', 'eighth'), mn(1, 'C5', 'eighth'), mn(1.5, 'A4', 'eighth')],
+        [mn(0, 'D3', 'quarter'), mn(1, 'D2', 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'G4', 'half')],
+        [mn(0, ['G2', 'G3'], 'half')]
+      ),
+    ],
+  },
+  {
+    id: 'lodka-na-jeziorze',
+    title: 'Łódka na Jeziorze',
+    subtitle: 'Kompozycja własna • Spokojny walc 3/4 z półnutami z kropką w F-dur',
+    difficulty: 'Łatwa',
+    keySignature: 'F Major',
+    timeSignature: { numerator: 3, denominator: 4 },
+    bpm: 80,
+    maxNotesPerBeat: 3,
+    usesAccidentals: false,
+    measures: [
+      composeMeasure(
+        [mn(0, 'A4', 'half'), mn(2, 'C5', 'quarter')],
+        [mn(0, 'F2', 'quarter'), mn(1, 'C3', 'quarter'), mn(2, 'A3', 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'D5', 'half', true)],
+        [mn(0, 'Bb2', 'quarter'), mn(1, 'F3', 'quarter'), mn(2, 'Bb3', 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'C5', 'quarter'), mn(1, 'Bb4', 'eighth'), mn(1.5, 'A4', 'eighth'), mn(2, 'G4', 'quarter')],
+        [mn(0, 'C3', 'half'), mn(2, 'E3', 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'A4', 'half')],
+        [mn(0, 'F3', 'quarter'), mn(1, 'C3', 'quarter'), mn(2, 'F2', 'quarter')],
+        [mr(2, 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'Bb4', 'half'), mn(2, 'D5', 'quarter')],
+        [mn(0, 'G2', 'quarter'), mn(1, 'D3', 'quarter'), mn(2, 'Bb3', 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'C5', 'quarter'), mn(1, 'A4', 'quarter'), mn(2, 'G4', 'eighth'), mn(2.5, 'F4', 'eighth')],
+        [mn(0, 'C3', 'half'), mn(2, 'G3', 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'G4', 'quarter'), mn(1, 'A4', 'quarter'), mn(2, 'E4', 'quarter')],
+        [mn(0, 'C3', 'half'), mn(2, 'C2', 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'F4', 'half', true)],
+        [mn(0, ['F2', 'C3'], 'half', true)]
+      ),
+    ],
+  },
+  {
+    id: 'deszczowe-krople',
+    title: 'Deszczowe Krople',
+    subtitle: 'Kompozycja własna • Pierwsze grupy ósemkowe z belkami i półnuty',
+    difficulty: 'Łatwa',
+    keySignature: 'C Major',
+    timeSignature: { numerator: 4, denominator: 4 },
+    bpm: 84,
+    maxNotesPerBeat: 4,
+    usesAccidentals: false,
+    measures: [
+      composeMeasure(
+        [mn(0, 'E5', 'eighth'), mn(0.5, 'D5', 'eighth'), mn(1, 'C5', 'eighth'), mn(1.5, 'D5', 'eighth'), mn(2, 'E5', 'half')],
+        [mn(0, 'C3', 'half'), mn(2, 'G3', 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'F5', 'eighth'), mn(0.5, 'E5', 'eighth'), mn(1, 'D5', 'eighth'), mn(1.5, 'C5', 'eighth'), mn(2, 'B4', 'half')],
+        [mn(0, 'D3', 'half'), mn(2, 'G2', 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'C5', 'quarter'), mn(1, 'D5', 'eighth'), mn(1.5, 'E5', 'eighth'), mn(2, 'F5', 'quarter')],
+        [mn(0, 'A2', 'whole')],
+        [mr(3, 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'E5', 'eighth'), mn(0.5, 'D5', 'eighth'), mn(1, 'C5', 'quarter'), mn(2, 'D5', 'half')],
+        [mn(0, 'F2', 'half'), mn(2, 'G2', 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'G5', 'eighth'), mn(0.5, 'F5', 'eighth'), mn(1, 'E5', 'eighth'), mn(1.5, 'D5', 'eighth'), mn(2, 'C5', 'quarter'), mn(3, 'E5', 'quarter')],
+        [mn(0, 'C3', 'half'), mn(2, 'A2', 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'F5', 'quarter'), mn(1, 'E5', 'eighth'), mn(1.5, 'D5', 'eighth'), mn(2, 'E5', 'half')],
+        [mn(0, 'D3', 'half'), mn(2, 'C3', 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'D5', 'eighth'), mn(0.5, 'C5', 'eighth'), mn(1, 'B4', 'eighth'), mn(1.5, 'D5', 'eighth'), mn(2, 'G4', 'quarter'), mn(3, 'B4', 'quarter')],
+        [mn(0, 'G2', 'half'), mn(2, 'G3', 'quarter'), mn(3, 'G2', 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, ['E4', 'C5'], 'whole')],
+        [mn(0, ['C3', 'G3'], 'whole')]
+      ),
+    ],
+  },
+  {
+    id: 'marsz-zabawek',
+    title: 'Marsz Drewnianych Zabawek',
+    subtitle: 'Kompozycja własna • Rytm punktowany i ósemki w metrum 2/4 (D-dur)',
+    difficulty: 'Łatwa',
+    keySignature: 'D Major',
+    timeSignature: { numerator: 2, denominator: 4 },
+    bpm: 96,
+    maxNotesPerBeat: 4,
+    usesAccidentals: false,
+    measures: [
+      composeMeasure(
+        [mn(0, 'A4', 'quarter', true), mn(1.5, 'F#4', 'eighth')],
+        [mn(0, 'D3', 'quarter'), mn(1, 'A2', 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'G4', 'quarter'), mn(1, 'A4', 'eighth'), mn(1.5, 'B4', 'eighth')],
+        [mn(0, 'G2', 'quarter'), mn(1, 'D3', 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'A4', 'quarter', true), mn(1.5, 'D5', 'eighth')],
+        [mn(0, 'F#2', 'quarter'), mn(1, 'D3', 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'C#5', 'quarter')],
+        [mn(0, 'A2', 'eighth'), mn(0.5, 'E3', 'eighth'), mn(1, 'A3', 'quarter')],
+        [mr(1, 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'D5', 'quarter', true), mn(1.5, 'B4', 'eighth')],
+        [mn(0, 'B2', 'quarter'), mn(1, 'G2', 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'A4', 'eighth'), mn(0.5, 'G4', 'eighth'), mn(1, 'F#4', 'quarter')],
+        [mn(0, 'D3', 'quarter'), mn(1, 'A2', 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'E4', 'eighth'), mn(0.5, 'F#4', 'eighth'), mn(1, 'G4', 'eighth'), mn(1.5, 'E4', 'eighth')],
+        [mn(0, 'A2', 'quarter'), mn(1, 'A3', 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, ['D4', 'F#4'], 'half')],
+        [mn(0, ['D2', 'D3'], 'half')]
+      ),
+    ],
+  },
+  {
+    id: 'gondoliera-wenecka',
+    title: 'Gondoliera Wenecka',
+    subtitle: 'Kompozycja własna • Kołyszące metrum 6/8 z trójkami ósemkowymi w G-dur',
+    difficulty: 'Średnia',
+    keySignature: 'G Major',
+    timeSignature: { numerator: 6, denominator: 8 },
+    bpm: 76,
+    maxNotesPerBeat: 4,
+    usesAccidentals: false,
+    measures: [
+      composeMeasure(
+        [mn(0, 'B4', 'eighth'), mn(0.5, 'C5', 'eighth'), mn(1, 'D5', 'eighth'), mn(1.5, 'G5', 'quarter'), mn(2.5, 'D5', 'eighth')],
+        [mn(0, 'G2', 'quarter', true), mn(1.5, 'D3', 'quarter', true)]
+      ),
+      composeMeasure(
+        [mn(0, 'E5', 'eighth'), mn(0.5, 'D5', 'eighth'), mn(1, 'C5', 'eighth'), mn(1.5, 'B4', 'quarter', true)],
+        [mn(0, 'C3', 'quarter', true), mn(1.5, 'G2', 'quarter', true)]
+      ),
+      composeMeasure(
+        [mn(0, 'A4', 'eighth'), mn(0.5, 'B4', 'eighth'), mn(1, 'C5', 'eighth'), mn(1.5, 'D5', 'quarter'), mn(2.5, 'A4', 'eighth')],
+        [mn(0, 'D3', 'quarter', true), mn(1.5, 'F#3', 'quarter', true)]
+      ),
+      composeMeasure(
+        [mn(0, 'B4', 'quarter', true), mn(1.5, 'G4', 'quarter')],
+        [mn(0, 'G2', 'half', true)],
+        [mr(2.5, 'eighth')]
+      ),
+      composeMeasure(
+        [mn(0, 'D5', 'eighth'), mn(0.5, 'E5', 'eighth'), mn(1, 'F#5', 'eighth'), mn(1.5, 'G5', 'quarter'), mn(2.5, 'D5', 'eighth')],
+        [mn(0, 'B2', 'quarter', true), mn(1.5, 'G3', 'quarter', true)]
+      ),
+      composeMeasure(
+        [mn(0, 'E5', 'eighth'), mn(0.5, 'C5', 'eighth'), mn(1, 'A4', 'eighth'), mn(1.5, 'B4', 'quarter'), mn(2.5, 'G4', 'eighth')],
+        [mn(0, 'C3', 'quarter', true), mn(1.5, 'B2', 'quarter', true)]
+      ),
+      composeMeasure(
+        [mn(0, 'A4', 'eighth'), mn(0.5, 'C5', 'eighth'), mn(1, 'B4', 'eighth'), mn(1.5, 'A4', 'eighth'), mn(2, 'G4', 'eighth'), mn(2.5, 'F#4', 'eighth')],
+        [mn(0, 'A2', 'quarter', true), mn(1.5, 'D3', 'quarter', true)]
+      ),
+      composeMeasure(
+        [mn(0, ['B4', 'G5'], 'half', true)],
+        [mn(0, ['G2', 'G3'], 'half', true)]
+      ),
+    ],
+  },
+  {
+    id: 'sonatina-poranna',
+    title: 'Sonatina Poranna',
+    subtitle: 'Kompozycja własna • Bas Albertiego (ósemki) i figury szesnastkowe',
+    difficulty: 'Średnia',
+    keySignature: 'C Major',
+    timeSignature: { numerator: 4, denominator: 4 },
+    bpm: 104,
+    maxNotesPerBeat: 4,
+    usesAccidentals: false,
+    measures: [
+      composeMeasure(
+        [mn(0, 'E5', 'half'), mn(2, 'G5', 'quarter'), mn(3, 'F5', 'eighth'), mn(3.5, 'E5', 'eighth')],
+        [
+          mn(0, 'C3', 'eighth'), mn(0.5, 'G3', 'eighth'), mn(1, 'E3', 'eighth'), mn(1.5, 'G3', 'eighth'),
+          mn(2, 'C3', 'eighth'), mn(2.5, 'G3', 'eighth'), mn(3, 'E3', 'eighth'), mn(3.5, 'G3', 'eighth'),
+        ]
+      ),
+      composeMeasure(
+        [
+          mn(0, 'D5', 'quarter', true), mn(1.5, 'E5', 'eighth'),
+          mn(2, 'F5', 'sixteenth'), mn(2.25, 'E5', 'sixteenth'), mn(2.5, 'D5', 'sixteenth'), mn(2.75, 'C5', 'sixteenth'),
+          mn(3, 'B4', 'quarter'),
+        ],
+        [
+          mn(0, 'G2', 'eighth'), mn(0.5, 'D3', 'eighth'), mn(1, 'B2', 'eighth'), mn(1.5, 'D3', 'eighth'),
+          mn(2, 'G2', 'eighth'), mn(2.5, 'D3', 'eighth'), mn(3, 'B2', 'eighth'), mn(3.5, 'D3', 'eighth'),
+        ]
+      ),
+      composeMeasure(
+        [mn(0, 'C5', 'quarter'), mn(1, 'D5', 'eighth'), mn(1.5, 'E5', 'eighth'), mn(2, 'A4', 'half')],
+        [
+          mn(0, 'A2', 'eighth'), mn(0.5, 'E3', 'eighth'), mn(1, 'C3', 'eighth'), mn(1.5, 'E3', 'eighth'),
+          mn(2, 'F2', 'eighth'), mn(2.5, 'C3', 'eighth'), mn(3, 'A2', 'eighth'), mn(3.5, 'C3', 'eighth'),
+        ]
+      ),
+      composeMeasure(
+        [
+          mn(0, 'G4', 'sixteenth'), mn(0.25, 'A4', 'sixteenth'), mn(0.5, 'B4', 'sixteenth'), mn(0.75, 'C5', 'sixteenth'),
+          mn(1, 'D5', 'quarter'), mn(2, 'G4', 'half'),
+        ],
+        [mn(0, 'G2', 'half'), mn(2, 'B2', 'quarter')],
+        [],
+        [mr(3, 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'C5', 'half'), mn(2, 'D5', 'eighth'), mn(2.5, 'E5', 'eighth'), mn(3, 'F5', 'eighth'), mn(3.5, 'G5', 'eighth')],
+        [
+          mn(0, 'C3', 'eighth'), mn(0.5, 'G3', 'eighth'), mn(1, 'E3', 'eighth'), mn(1.5, 'G3', 'eighth'),
+          mn(2, 'A2', 'eighth'), mn(2.5, 'E3', 'eighth'), mn(3, 'C3', 'eighth'), mn(3.5, 'E3', 'eighth'),
+        ]
+      ),
+      composeMeasure(
+        [
+          mn(0, 'A5', 'quarter', true), mn(1.5, 'G5', 'eighth'),
+          mn(2, 'F5', 'eighth'), mn(2.5, 'E5', 'eighth'), mn(3, 'D5', 'eighth'), mn(3.5, 'C5', 'eighth'),
+        ],
+        [
+          mn(0, 'F2', 'eighth'), mn(0.5, 'C3', 'eighth'), mn(1, 'A2', 'eighth'), mn(1.5, 'C3', 'eighth'),
+          mn(2, 'D3', 'eighth'), mn(2.5, 'A3', 'eighth'), mn(3, 'F3', 'eighth'), mn(3.5, 'A3', 'eighth'),
+        ]
+      ),
+      composeMeasure(
+        [
+          mn(0, 'B4', 'quarter'),
+          mn(1, 'C5', 'sixteenth'), mn(1.25, 'D5', 'sixteenth'), mn(1.5, 'E5', 'sixteenth'), mn(1.75, 'F5', 'sixteenth'),
+          mn(2, 'E5', 'quarter'), mn(3, 'D5', 'quarter'),
+        ],
+        [
+          mn(0, 'G2', 'eighth'), mn(0.5, 'D3', 'eighth'), mn(1, 'B2', 'eighth'), mn(1.5, 'D3', 'eighth'),
+          mn(2, 'G2', 'quarter'), mn(3, 'G3', 'quarter'),
+        ]
+      ),
+      composeMeasure(
+        [mn(0, ['E4', 'C5'], 'whole')],
+        [mn(0, ['C3', 'G3'], 'whole')]
+      ),
+    ],
+  },
+  {
+    id: 'taniec-swietlikow',
+    title: 'Taniec Świetlików',
+    subtitle: 'Kompozycja własna • Rytmy punktowane i akompaniament walcowy w B♭-dur',
+    difficulty: 'Średnia',
+    keySignature: 'Bb Major',
+    timeSignature: { numerator: 3, denominator: 4 },
+    bpm: 100,
+    maxNotesPerBeat: 4,
+    usesAccidentals: false,
+    measures: [
+      composeMeasure(
+        [mn(0, 'F4', 'quarter', true), mn(1.5, 'Bb4', 'eighth'), mn(2, 'C5', 'eighth'), mn(2.5, 'D5', 'eighth')],
+        [mn(0, 'Bb2', 'quarter'), mn(1, ['F3', 'D4'], 'quarter'), mn(2, ['F3', 'D4'], 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'Eb5', 'quarter'), mn(1, 'D5', 'eighth'), mn(1.5, 'C5', 'eighth'), mn(2, 'Bb4', 'quarter')],
+        [mn(0, 'Eb3', 'quarter'), mn(1, ['G3', 'Bb3'], 'quarter'), mn(2, ['G3', 'Bb3'], 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'C5', 'eighth'), mn(0.5, 'D5', 'eighth'), mn(1, 'Eb5', 'eighth'), mn(1.5, 'C5', 'eighth'), mn(2, 'A4', 'quarter')],
+        [mn(0, 'F2', 'quarter'), mn(1, ['C3', 'A3'], 'quarter'), mn(2, ['C3', 'A3'], 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'Bb4', 'half')],
+        [mn(0, 'Bb2', 'quarter'), mn(1, 'F3', 'quarter')],
+        [mr(2, 'quarter')],
+        [mr(2, 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'D5', 'quarter', true), mn(1.5, 'F5', 'eighth'), mn(2, 'Eb5', 'eighth'), mn(2.5, 'D5', 'eighth')],
+        [mn(0, 'G2', 'quarter'), mn(1, ['D3', 'Bb3'], 'quarter'), mn(2, ['D3', 'Bb3'], 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'C5', 'eighth'), mn(0.5, 'Bb4', 'eighth'), mn(1, 'G4', 'quarter'), mn(2, 'Eb5', 'eighth'), mn(2.5, 'C5', 'eighth')],
+        [mn(0, 'Eb3', 'quarter'), mn(1, ['G3', 'Bb3'], 'quarter'), mn(2, ['C3', 'G3'], 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'D5', 'quarter'), mn(1, 'C5', 'eighth'), mn(1.5, 'Bb4', 'eighth'), mn(2, 'A4', 'quarter')],
+        [mn(0, 'F2', 'quarter'), mn(1, 'C3', 'quarter'), mn(2, 'F3', 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, ['D4', 'Bb4'], 'half', true)],
+        [mn(0, ['Bb2', 'F3'], 'half', true)]
+      ),
+    ],
+  },
+  {
+    id: 'ballada-nadmorska',
+    title: 'Ballada Nadmorska',
+    subtitle: 'Kompozycja własna • Szerokie akordy, kropki i ozdobniki szesnastkowe w E♭-dur',
+    difficulty: 'Średnia',
+    keySignature: 'Eb Major',
+    timeSignature: { numerator: 4, denominator: 4 },
+    bpm: 74,
+    maxNotesPerBeat: 5,
+    usesAccidentals: true,
+    measures: [
+      composeMeasure(
+        [mn(0, 'G4', 'half'), mn(2, 'Bb4', 'quarter', true), mn(3.5, 'Eb5', 'eighth')],
+        [mn(0, ['Eb2', 'Bb2'], 'whole')]
+      ),
+      composeMeasure(
+        [mn(0, 'D5', 'quarter'), mn(1, 'C5', 'eighth'), mn(1.5, 'Bb4', 'eighth'), mn(2, 'Ab4', 'half')],
+        [mn(0, ['C3', 'G3'], 'half'), mn(2, ['Ab2', 'Eb3'], 'half')]
+      ),
+      composeMeasure(
+        [
+          mn(0, 'G4', 'quarter'), mn(1, 'Ab4', 'eighth'), mn(1.5, 'Bb4', 'eighth'),
+          mn(2, 'C5', 'quarter'), mn(3, 'Bb4', 'sixteenth'), mn(3.25, 'Ab4', 'sixteenth'), mn(3.5, 'G4', 'eighth'),
+        ],
+        [mn(0, ['Eb3', 'Bb3'], 'half'), mn(2, ['Ab2', 'Eb3'], 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'F4', 'half')],
+        [mn(0, ['Bb2', 'F3'], 'half'), mn(2, 'Bb2', 'quarter')],
+        [mr(2, 'half')],
+        [mr(3, 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'Eb5', 'quarter', true), mn(1.5, 'F5', 'eighth'), mn(2, 'G5', 'quarter'), mn(3, 'F5', 'eighth'), mn(3.5, 'Eb5', 'eighth')],
+        [mn(0, ['Eb2', 'Bb2'], 'half'), mn(2, ['G2', 'D3'], 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'D5', 'quarter'), mn(1, 'C5', 'eighth'), mn(1.5, 'B4', 'eighth'), mn(2, 'C5', 'quarter'), mn(3, 'Ab4', 'quarter')],
+        [mn(0, ['Ab2', 'Eb3'], 'half'), mn(2, ['G2', 'D3'], 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'G4', 'eighth'), mn(0.5, 'Ab4', 'eighth'), mn(1, 'Bb4', 'quarter'), mn(2, 'F4', 'quarter'), mn(3, 'G4', 'eighth'), mn(3.5, 'F4', 'eighth')],
+        [mn(0, ['Bb2', 'F3'], 'half'), mn(2, ['Bb2', 'Ab3'], 'half')]
+      ),
+      composeMeasure(
+        [mn(0, ['G4', 'Eb5'], 'whole')],
+        [mn(0, ['Eb2', 'Bb2', 'Eb3'], 'whole')]
+      ),
+    ],
+  },
+  {
+    id: 'polonez-dworski',
+    title: 'Polonez Dworski',
+    subtitle: 'Kompozycja własna • Rytm poloneza (ósemka i dwie szesnastki) w A-dur',
+    difficulty: 'Średnia',
+    keySignature: 'A Major',
+    timeSignature: { numerator: 3, denominator: 4 },
+    bpm: 92,
+    maxNotesPerBeat: 6,
+    usesAccidentals: true,
+    measures: [
+      composeMeasure(
+        [mn(0, 'A4', 'eighth'), mn(0.5, 'B4', 'sixteenth'), mn(0.75, 'C#5', 'sixteenth'), mn(1, 'E5', 'eighth'), mn(1.5, 'C#5', 'eighth'), mn(2, 'A4', 'quarter')],
+        [mn(0, ['A2', 'E3'], 'quarter'), mn(1, ['A3', 'C#4'], 'quarter'), mn(2, ['A3', 'C#4'], 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'B4', 'eighth'), mn(0.5, 'C#5', 'sixteenth'), mn(0.75, 'D5', 'sixteenth'), mn(1, 'F#5', 'eighth'), mn(1.5, 'D5', 'eighth'), mn(2, 'B4', 'quarter')],
+        [mn(0, ['D3', 'A3'], 'quarter'), mn(1, ['F#3', 'D4'], 'quarter'), mn(2, ['D3', 'A3'], 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'G#4', 'eighth'), mn(0.5, 'A4', 'eighth'), mn(1, 'B4', 'quarter'), mn(2, 'E5', 'eighth'), mn(2.5, 'D5', 'eighth')],
+        [mn(0, ['E2', 'B2'], 'quarter'), mn(1, ['E3', 'G#3'], 'quarter'), mn(2, ['E3', 'B3'], 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'C#5', 'half')],
+        [mn(0, ['A2', 'E3'], 'quarter'), mn(1, 'A3', 'quarter'), mn(2, 'E3', 'quarter')],
+        [mr(2, 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'E5', 'eighth'), mn(0.5, 'D#5', 'sixteenth'), mn(0.75, 'E5', 'sixteenth'), mn(1, 'F#5', 'eighth'), mn(1.5, 'E5', 'eighth'), mn(2, 'C#5', 'quarter')],
+        [mn(0, ['A2', 'E3'], 'quarter'), mn(1, ['C#3', 'A3'], 'quarter'), mn(2, ['A2', 'E3'], 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'D5', 'eighth'), mn(0.5, 'C#5', 'sixteenth'), mn(0.75, 'D5', 'sixteenth'), mn(1, 'E5', 'eighth'), mn(1.5, 'C#5', 'eighth'), mn(2, 'B4', 'quarter')],
+        [mn(0, ['B2', 'F#3'], 'quarter'), mn(1, ['D3', 'B3'], 'quarter'), mn(2, ['E3', 'G#3'], 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'A4', 'eighth'), mn(0.5, 'C#5', 'eighth'), mn(1, 'E5', 'eighth'), mn(1.5, 'D5', 'eighth'), mn(2, 'C#5', 'eighth'), mn(2.5, 'B4', 'eighth')],
+        [mn(0, 'D3', 'quarter'), mn(1, 'E3', 'quarter'), mn(2, 'E2', 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, ['A4', 'C#5', 'E5'], 'half')],
+        [mn(0, ['A2', 'E3', 'A3'], 'half')],
+        [mr(2, 'quarter')],
+        [mr(2, 'quarter')]
+      ),
+    ],
+  },
+  {
+    id: 'etiuda-kaskada',
+    title: 'Etiuda Kaskada',
+    subtitle: 'Kompozycja własna • Pasaże szesnastkowe prawej ręki w D-dur',
+    difficulty: 'Zaawansowana',
+    keySignature: 'D Major',
+    timeSignature: { numerator: 4, denominator: 4 },
+    bpm: 112,
+    maxNotesPerBeat: 5,
+    usesAccidentals: false,
+    measures: [
+      composeMeasure(
+        [
+          mn(0, 'F#5', 'sixteenth'), mn(0.25, 'E5', 'sixteenth'), mn(0.5, 'D5', 'sixteenth'), mn(0.75, 'E5', 'sixteenth'),
+          mn(1, 'F#5', 'sixteenth'), mn(1.25, 'A5', 'sixteenth'), mn(1.5, 'G5', 'sixteenth'), mn(1.75, 'F#5', 'sixteenth'),
+          mn(2, 'E5', 'half'),
+        ],
+        [mn(0, ['D3', 'A3'], 'half'), mn(2, ['A2', 'E3'], 'half')]
+      ),
+      composeMeasure(
+        [
+          mn(0, 'E5', 'sixteenth'), mn(0.25, 'D5', 'sixteenth'), mn(0.5, 'C#5', 'sixteenth'), mn(0.75, 'D5', 'sixteenth'),
+          mn(1, 'E5', 'sixteenth'), mn(1.25, 'G5', 'sixteenth'), mn(1.5, 'F#5', 'sixteenth'), mn(1.75, 'E5', 'sixteenth'),
+          mn(2, 'D5', 'half'),
+        ],
+        [mn(0, ['A2', 'G3'], 'half'), mn(2, ['D3', 'F#3'], 'half')]
+      ),
+      composeMeasure(
+        [
+          mn(0, 'B4', 'eighth'), mn(0.5, 'D5', 'eighth'),
+          mn(1, 'G5', 'sixteenth'), mn(1.25, 'F#5', 'sixteenth'), mn(1.5, 'E5', 'sixteenth'), mn(1.75, 'D5', 'sixteenth'),
+          mn(2, 'C#5', 'quarter'), mn(3, 'E5', 'quarter'),
+        ],
+        [mn(0, ['G2', 'D3'], 'half'), mn(2, ['A2', 'E3'], 'half')]
+      ),
+      composeMeasure(
+        [
+          mn(0, 'D5', 'sixteenth'), mn(0.25, 'E5', 'sixteenth'), mn(0.5, 'F#5', 'sixteenth'), mn(0.75, 'G5', 'sixteenth'),
+          mn(1, 'A5', 'quarter'), mn(2, 'D5', 'half'),
+        ],
+        [mn(0, 'D3', 'quarter'), mn(1, 'A2', 'eighth'), mn(1.5, 'F#2', 'eighth'), mn(2, 'D2', 'half')]
+      ),
+      composeMeasure(
+        [
+          mn(0, 'A5', 'sixteenth'), mn(0.25, 'G5', 'sixteenth'), mn(0.5, 'F#5', 'sixteenth'), mn(0.75, 'E5', 'sixteenth'),
+          mn(1, 'D5', 'eighth'), mn(1.5, 'F#5', 'eighth'),
+          mn(2, 'G5', 'sixteenth'), mn(2.25, 'F#5', 'sixteenth'), mn(2.5, 'E5', 'sixteenth'), mn(2.75, 'D5', 'sixteenth'),
+          mn(3, 'C#5', 'quarter'),
+        ],
+        [mn(0, ['F#2', 'D3'], 'half'), mn(2, ['G2', 'E3'], 'half')]
+      ),
+      composeMeasure(
+        [
+          mn(0, 'B4', 'eighth'), mn(0.5, 'C#5', 'eighth'), mn(1, 'D5', 'eighth'), mn(1.5, 'E5', 'eighth'),
+          mn(2, 'F#5', 'sixteenth'), mn(2.25, 'G5', 'sixteenth'), mn(2.5, 'A5', 'sixteenth'), mn(2.75, 'F#5', 'sixteenth'),
+          mn(3, 'E5', 'quarter'),
+        ],
+        [mn(0, ['G2', 'D3'], 'half'), mn(2, ['A2', 'E3'], 'half')]
+      ),
+      composeMeasure(
+        [
+          mn(0, 'G5', 'sixteenth'), mn(0.25, 'F#5', 'sixteenth'), mn(0.5, 'E5', 'sixteenth'), mn(0.75, 'D5', 'sixteenth'),
+          mn(1, 'C#5', 'eighth'), mn(1.5, 'E5', 'eighth'),
+          mn(2, 'A4', 'eighth'), mn(2.5, 'C#5', 'eighth'), mn(3, 'E5', 'quarter'),
+        ],
+        [mn(0, ['E2', 'B2'], 'quarter'), mn(1, ['A2', 'G3'], 'quarter'), mn(2, ['A2', 'E3'], 'half')]
+      ),
+      composeMeasure(
+        [mn(0, ['F#5', 'A5'], 'quarter', true), mn(1.5, ['E5', 'G5'], 'eighth'), mn(2, ['D5', 'F#5'], 'half')],
+        [mn(0, ['D2', 'A2', 'D3'], 'half'), mn(2, ['D2', 'A2'], 'half')]
+      ),
+    ],
+  },
+  {
+    id: 'preludium-barokowe',
+    title: 'Preludium Barokowe',
+    subtitle: 'Kompozycja własna • Polifonia w stylu a-moll z szesnastkami i znakami G♯, F♯',
+    difficulty: 'Zaawansowana',
+    keySignature: 'C Major',
+    timeSignature: { numerator: 4, denominator: 4 },
+    bpm: 98,
+    maxNotesPerBeat: 6,
+    usesAccidentals: true,
+    measures: [
+      composeMeasure(
+        [
+          mn(0, 'A4', 'sixteenth'), mn(0.25, 'C5', 'sixteenth'), mn(0.5, 'E5', 'sixteenth'), mn(0.75, 'A5', 'sixteenth'),
+          mn(1, 'E5', 'quarter'), mn(2, 'C5', 'eighth'), mn(2.5, 'E5', 'eighth'), mn(3, 'A4', 'quarter'),
+        ],
+        [mn(0, ['A2', 'E3'], 'half'), mn(2, ['A2', 'C3'], 'half')]
+      ),
+      composeMeasure(
+        [
+          mn(0, 'F4', 'sixteenth'), mn(0.25, 'A4', 'sixteenth'), mn(0.5, 'D5', 'sixteenth'), mn(0.75, 'F5', 'sixteenth'),
+          mn(1, 'D5', 'quarter'), mn(2, 'B4', 'eighth'), mn(2.5, 'D5', 'eighth'), mn(3, 'G#4', 'quarter'),
+        ],
+        [mn(0, ['D3', 'A3'], 'half'), mn(2, ['E2', 'E3'], 'half')]
+      ),
+      composeMeasure(
+        [
+          mn(0, 'A4', 'eighth'), mn(0.5, 'C5', 'eighth'), mn(1, 'E5', 'eighth'), mn(1.5, 'G5', 'eighth'),
+          mn(2, 'F5', 'sixteenth'), mn(2.25, 'E5', 'sixteenth'), mn(2.5, 'D5', 'sixteenth'), mn(2.75, 'C5', 'sixteenth'),
+          mn(3, 'B4', 'quarter'),
+        ],
+        [mn(0, 'A2', 'quarter'), mn(1, 'G2', 'quarter'), mn(2, ['D3', 'F3'], 'half')]
+      ),
+      composeMeasure(
+        [
+          mn(0, 'C5', 'sixteenth'), mn(0.25, 'B4', 'sixteenth'), mn(0.5, 'A4', 'sixteenth'), mn(0.75, 'G#4', 'sixteenth'),
+          mn(1, 'A4', 'quarter'), mn(2, 'E4', 'half'),
+        ],
+        [mn(0, 'E2', 'quarter'), mn(1, 'E3', 'eighth'), mn(1.5, 'D3', 'eighth'), mn(2, 'C3', 'half')]
+      ),
+      composeMeasure(
+        [
+          mn(0, 'G4', 'eighth'), mn(0.5, 'C5', 'eighth'), mn(1, 'E5', 'eighth'), mn(1.5, 'G5', 'eighth'),
+          mn(2, 'F5', 'quarter'), mn(3, 'E5', 'eighth'), mn(3.5, 'D5', 'eighth'),
+        ],
+        [mn(0, ['C3', 'G3'], 'half'), mn(2, ['D3', 'A3'], 'half')]
+      ),
+      composeMeasure(
+        [
+          mn(0, 'E5', 'sixteenth'), mn(0.25, 'D5', 'sixteenth'), mn(0.5, 'C5', 'sixteenth'), mn(0.75, 'B4', 'sixteenth'),
+          mn(1, 'A4', 'quarter'), mn(2, 'F#4', 'eighth'), mn(2.5, 'A4', 'eighth'), mn(3, 'C5', 'quarter'),
+        ],
+        [mn(0, ['A2', 'E3'], 'half'), mn(2, ['D2', 'D3'], 'half')]
+      ),
+      composeMeasure(
+        [
+          mn(0, 'B4', 'eighth'), mn(0.5, 'E5', 'eighth'), mn(1, 'D5', 'eighth'), mn(1.5, 'C5', 'eighth'),
+          mn(2, 'B4', 'eighth'), mn(2.5, 'A4', 'eighth'), mn(3, 'G#4', 'quarter'),
+        ],
+        [mn(0, ['E2', 'B2'], 'half'), mn(2, ['E2', 'E3'], 'quarter'), mn(3, ['E2', 'B2'], 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, ['A4', 'C5', 'E5'], 'whole')],
+        [mn(0, ['A2', 'E3', 'A3'], 'whole')]
+      ),
+    ],
+  },
+  {
+    id: 'tarantella-sycylijska',
+    title: 'Tarantella Sycylijska',
+    subtitle: 'Kompozycja własna • Żywiołowe 6/8 z akordami i chromatycznymi wtrąceniami',
+    difficulty: 'Zaawansowana',
+    keySignature: 'F Major',
+    timeSignature: { numerator: 6, denominator: 8 },
+    bpm: 126,
+    maxNotesPerBeat: 6,
+    usesAccidentals: true,
+    measures: [
+      composeMeasure(
+        [mn(0, 'D5', 'eighth'), mn(0.5, 'E5', 'eighth'), mn(1, 'F5', 'eighth'), mn(1.5, 'A5', 'eighth'), mn(2, 'G5', 'eighth'), mn(2.5, 'F5', 'eighth')],
+        [mn(0, 'D3', 'quarter'), mn(1, ['F3', 'A3'], 'eighth'), mn(1.5, 'A2', 'quarter'), mn(2.5, ['F3', 'A3'], 'eighth')]
+      ),
+      composeMeasure(
+        [mn(0, 'E5', 'eighth'), mn(0.5, 'F5', 'eighth'), mn(1, 'G5', 'eighth'), mn(1.5, 'E5', 'eighth'), mn(2, 'C#5', 'eighth'), mn(2.5, 'A4', 'eighth')],
+        [mn(0, 'A2', 'quarter'), mn(1, ['E3', 'G3'], 'eighth'), mn(1.5, 'A2', 'quarter', true)]
+      ),
+      composeMeasure(
+        [mn(0, 'D5', 'eighth'), mn(0.5, 'F5', 'eighth'), mn(1, 'A5', 'eighth'), mn(1.5, 'G5', 'eighth'), mn(2, 'F5', 'eighth'), mn(2.5, 'E5', 'eighth')],
+        [mn(0, 'D3', 'quarter'), mn(1, ['F3', 'A3'], 'eighth'), mn(1.5, 'Bb2', 'quarter'), mn(2.5, ['D3', 'G3'], 'eighth')]
+      ),
+      composeMeasure(
+        [mn(0, 'F5', 'quarter'), mn(1, 'D5', 'eighth'), mn(1.5, 'A4', 'quarter', true)],
+        [mn(0, 'D3', 'quarter', true), mn(1.5, 'A2', 'eighth'), mn(2, 'F2', 'eighth'), mn(2.5, 'D2', 'eighth')]
+      ),
+      composeMeasure(
+        [mn(0, 'Bb4', 'eighth'), mn(0.5, 'C5', 'eighth'), mn(1, 'D5', 'eighth'), mn(1.5, 'F5', 'eighth'), mn(2, 'Eb5', 'eighth'), mn(2.5, 'D5', 'eighth')],
+        [mn(0, 'G2', 'quarter'), mn(1, ['D3', 'Bb3'], 'eighth'), mn(1.5, 'Bb2', 'quarter'), mn(2.5, ['G3', 'Bb3'], 'eighth')]
+      ),
+      composeMeasure(
+        [mn(0, 'C5', 'eighth'), mn(0.5, 'D5', 'eighth'), mn(1, 'Eb5', 'eighth'), mn(1.5, 'C5', 'eighth'), mn(2, 'A4', 'eighth'), mn(2.5, 'F4', 'eighth')],
+        [mn(0, 'F2', 'quarter'), mn(1, ['C3', 'A3'], 'eighth'), mn(1.5, 'F2', 'quarter', true)]
+      ),
+      composeMeasure(
+        [mn(0, 'G4', 'eighth'), mn(0.5, 'A4', 'eighth'), mn(1, 'Bb4', 'eighth'), mn(1.5, 'C#5', 'eighth'), mn(2, 'E5', 'eighth'), mn(2.5, 'G5', 'eighth')],
+        [mn(0, 'G2', 'quarter', true), mn(1.5, 'A2', 'quarter', true)]
+      ),
+      composeMeasure(
+        [mn(0, ['D4', 'F4', 'D5'], 'half', true)],
+        [mn(0, ['D2', 'A2', 'D3'], 'half', true)]
+      ),
+    ],
+  },
+  {
+    id: 'ragtime-kawiarniany',
+    title: 'Ragtime Kawiarniany',
+    subtitle: 'Kompozycja własna • Synkopy, ósemki i szesnastki w metrum 2/4 (B♭-dur)',
+    difficulty: 'Zaawansowana',
+    keySignature: 'Bb Major',
+    timeSignature: { numerator: 2, denominator: 4 },
+    bpm: 102,
+    maxNotesPerBeat: 5,
+    usesAccidentals: true,
+    measures: [
+      composeMeasure(
+        [mn(0, 'D5', 'eighth'), mn(0.5, 'F5', 'eighth'), mn(1, 'E5', 'eighth'), mn(1.5, 'F5', 'eighth')],
+        [mn(0, 'Bb2', 'eighth'), mn(0.5, ['F3', 'D4'], 'eighth'), mn(1, 'F2', 'eighth'), mn(1.5, ['F3', 'D4'], 'eighth')]
+      ),
+      composeMeasure(
+        [mn(0, 'D5', 'sixteenth'), mn(0.25, 'Db5', 'sixteenth'), mn(0.5, 'C5', 'sixteenth'), mn(0.75, 'B4', 'sixteenth'), mn(1, 'C5', 'quarter')],
+        [mn(0, 'C3', 'eighth'), mn(0.5, ['G3', 'Eb4'], 'eighth'), mn(1, 'F2', 'eighth'), mn(1.5, ['A3', 'Eb4'], 'eighth')]
+      ),
+      composeMeasure(
+        [mn(0, 'Eb5', 'eighth'), mn(0.5, 'G5', 'eighth'), mn(1, 'F#5', 'eighth'), mn(1.5, 'G5', 'eighth')],
+        [mn(0, 'Eb2', 'eighth'), mn(0.5, ['Bb3', 'G4'], 'eighth'), mn(1, 'Bb2', 'eighth'), mn(1.5, ['Bb3', 'G4'], 'eighth')]
+      ),
+      composeMeasure(
+        [mn(0, 'F5', 'quarter'), mn(1.5, 'Bb4', 'eighth')],
+        [mn(0, 'Bb2', 'eighth'), mn(0.5, ['F3', 'D4'], 'eighth'), mn(1, 'Bb2', 'quarter')],
+        [mr(1, 'eighth')]
+      ),
+      composeMeasure(
+        [mn(0, 'G4', 'eighth'), mn(0.5, 'Bb4', 'sixteenth'), mn(0.75, 'D5', 'sixteenth'), mn(1, 'C5', 'eighth'), mn(1.5, 'E5', 'eighth')],
+        [mn(0, 'G2', 'eighth'), mn(0.5, ['D3', 'Bb3'], 'eighth'), mn(1, 'C3', 'eighth'), mn(1.5, ['G3', 'Bb3'], 'eighth')]
+      ),
+      composeMeasure(
+        [mn(0, 'F5', 'eighth'), mn(0.5, 'D5', 'eighth'), mn(1, 'C5', 'sixteenth'), mn(1.25, 'Bb4', 'sixteenth'), mn(1.5, 'A4', 'eighth')],
+        [mn(0, 'F2', 'eighth'), mn(0.5, ['C3', 'A3'], 'eighth'), mn(1, 'F2', 'eighth'), mn(1.5, ['Eb3', 'A3'], 'eighth')]
+      ),
+      composeMeasure(
+        [mn(0, 'Bb4', 'eighth'), mn(0.5, 'D5', 'eighth'), mn(1, 'F5', 'eighth'), mn(1.5, 'Ab5', 'eighth')],
+        [mn(0, 'Bb2', 'eighth'), mn(0.5, ['F3', 'D4'], 'eighth'), mn(1, 'D3', 'eighth'), mn(1.5, ['F3', 'Bb3'], 'eighth')]
+      ),
+      composeMeasure(
+        [mn(0, ['G4', 'Eb5'], 'quarter'), mn(1, ['F4', 'Bb4', 'D5'], 'quarter')],
+        [mn(0, 'Eb3', 'eighth'), mn(0.5, 'F3', 'eighth'), mn(1, ['Bb2', 'Bb3'], 'quarter')]
+      ),
     ],
   },
 ];
