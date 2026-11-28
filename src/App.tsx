@@ -1095,6 +1095,7 @@ export default function App() {
   });
 
   const [showHistory, setShowHistory] = useState(false);
+  const [selectedHistoryIds, setSelectedHistoryIds] = useState<string[]>([]);
   const [showClearConfirm, setShowClearConfirm] = useState(false);
   const [showRecordsModal, setShowRecordsModal] = useState(false);
   const [showClearRecordsConfirm, setShowClearRecordsConfirm] = useState(false);
@@ -1142,12 +1143,15 @@ export default function App() {
       localStorage.setItem('piano_practice_history', JSON.stringify(updated));
       return updated;
     });
+    setSelectedHistoryIds(prev => prev.filter(id => id !== idToDelete));
   };
 
   const handleCleanDuplicates = () => {
     setHistory(prev => {
       const cleaned = deduplicateHistory(prev);
       localStorage.setItem('piano_practice_history', JSON.stringify(cleaned));
+      const keptIds = new Set(cleaned.map(item => item.id));
+      setSelectedHistoryIds(sel => sel.filter(id => keptIds.has(id)));
       return cleaned;
     });
   };
@@ -3115,6 +3119,25 @@ const getPitchClass = (p: string): number | null => {
   const remSecs = totalSecs % 60;
   const totalScore = history.reduce((acc, item) => acc + (item.score ?? 0), 0);
 
+  const selectedHistoryIdSet = new Set(selectedHistoryIds);
+  const selectedHistoryItems = history.filter(item => selectedHistoryIdSet.has(item.id));
+  const selectedHistoryTotalSecs = selectedHistoryItems.reduce(
+    (acc, item) => acc + ((item.minutes ?? 0) * 60 + (item.seconds ?? 0)),
+    0
+  );
+  const selectedHistoryMins = Math.floor(selectedHistoryTotalSecs / 60);
+  const selectedHistoryRemSecs = selectedHistoryTotalSecs % 60;
+  const selectedHistoryDecimalMins = Number((selectedHistoryTotalSecs / 60).toFixed(2))
+    .toString()
+    .replace('.', ',');
+  const selectedHistoryTotalScore = selectedHistoryItems.reduce((acc, item) => acc + (item.score ?? 0), 0);
+
+  const toggleHistorySelection = (id: string) => {
+    setSelectedHistoryIds(prev =>
+      prev.includes(id) ? prev.filter(itemId => itemId !== id) : [...prev, id]
+    );
+  };
+
   const activeMinutes = Math.floor(activeDurationMs / 60000);
   const activeSeconds = Math.floor((activeDurationMs % 60000) / 1000);
 
@@ -4689,6 +4712,66 @@ const getPitchClass = (p: string): number | null => {
                 </div>
               )}
 
+              {/* Selection & Summed Duration Bar */}
+              {history.length > 0 && (
+                <div className={`px-4 py-2.5 border-b flex flex-wrap items-center justify-between gap-2 transition-colors ${
+                  selectedHistoryItems.length > 0
+                    ? (isDarkMode ? 'border-blue-500/40 bg-blue-950/35 text-blue-100' : 'border-blue-200 bg-blue-50 text-blue-950')
+                    : (isDarkMode ? 'border-zinc-800/60 bg-zinc-900/60 text-zinc-400' : 'border-neutral-100 bg-neutral-50/70 text-neutral-600')
+                }`}>
+                  {selectedHistoryItems.length > 0 ? (
+                    <div className="flex flex-col gap-0.5 min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-[11px] font-bold uppercase tracking-wide opacity-80 tabular-nums">
+                          Zaznaczono: {selectedHistoryItems.length}
+                        </span>
+                        <span aria-hidden="true" className="opacity-40">·</span>
+                        <span className="text-xs sm:text-sm font-black text-blue-600 dark:text-blue-400 tabular-nums">
+                          Suma czasu: {selectedHistoryMins} min {selectedHistoryRemSecs} sek
+                          {selectedHistoryRemSecs > 0 ? ` (${selectedHistoryDecimalMins} min)` : ''}
+                        </span>
+                      </div>
+                      <span className="text-[11px] opacity-80 tabular-nums">
+                        Łączny wynik zaznaczonych: +{selectedHistoryTotalScore} pkt
+                      </span>
+                    </div>
+                  ) : (
+                    <span className="text-xs">
+                      Zaznacz wpisy poniżej, aby zsumować czas ćwiczeń
+                    </span>
+                  )}
+
+                  <div className="flex items-center gap-1.5 shrink-0 ml-auto">
+                    {selectedHistoryItems.length < history.length && (
+                      <button
+                        type="button"
+                        onClick={() => setSelectedHistoryIds(history.map(h => h.id))}
+                        className={`px-2 py-1 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
+                          isDarkMode
+                            ? 'border-zinc-700 bg-zinc-800/80 text-zinc-200 hover:bg-zinc-700'
+                            : 'border-neutral-300 bg-white text-neutral-700 hover:bg-neutral-100'
+                        }`}
+                      >
+                        Zaznacz wszystkie
+                      </button>
+                    )}
+                    {selectedHistoryItems.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setSelectedHistoryIds([])}
+                        className={`px-2 py-1 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
+                          isDarkMode
+                            ? 'border-zinc-700 bg-zinc-800/80 text-zinc-300 hover:bg-zinc-700'
+                            : 'border-neutral-300 bg-white text-neutral-700 hover:bg-neutral-100'
+                        }`}
+                      >
+                        Odznacz
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+
               {/* List */}
               <div className="p-4 overflow-y-auto flex-1 custom-scrollbar space-y-3">
                 {/* Active/In-Progress Session */}
@@ -4735,53 +4818,86 @@ const getPitchClass = (p: string): number | null => {
                     </p>
                   </div>
                 ) : (
-                  history.map((item) => (
-                    <div
-                      key={item.id}
-                      className={`p-3 rounded-xl border flex justify-between items-center transition-all ${
-                        isDarkMode ? 'bg-zinc-950/40 border-zinc-800/80 hover:bg-zinc-950/80' : 'bg-neutral-50/50 border-neutral-200/80 hover:bg-neutral-50'
-                      }`}
-                    >
-                      <div className="flex flex-col gap-2 items-start">
-                        <div className={`inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-lg border ${
-                          isDarkMode 
-                            ? 'bg-zinc-900 text-zinc-100 border-zinc-850' 
-                            : 'bg-zinc-800 text-white border-zinc-900 shadow-xs'
-                        }`}>
-                          <Calendar size={12} className="text-blue-300 dark:text-blue-400 shrink-0" />
-                          <span>
-                            Data: <strong className="font-extrabold text-white">{item.date}</strong>
+                  history.map((item) => {
+                    const isSelected = selectedHistoryIdSet.has(item.id);
+                    return (
+                      <div
+                        key={item.id}
+                        role="checkbox"
+                        aria-checked={isSelected}
+                        tabIndex={0}
+                        onClick={() => toggleHistorySelection(item.id)}
+                        onKeyDown={(e) => {
+                          if (e.key === ' ' || e.key === 'Enter') {
+                            e.preventDefault();
+                            toggleHistorySelection(item.id);
+                          }
+                        }}
+                        className={`p-3 rounded-xl border flex justify-between items-center gap-3 transition-all cursor-pointer select-none ${
+                          isSelected
+                            ? (isDarkMode
+                                ? 'bg-blue-950/35 border-blue-500/60 ring-1 ring-blue-500/30'
+                                : 'bg-blue-50/80 border-blue-400 ring-1 ring-blue-300/60')
+                            : (isDarkMode
+                                ? 'bg-zinc-950/40 border-zinc-800/80 hover:bg-zinc-950/80'
+                                : 'bg-neutral-50/50 border-neutral-200/80 hover:bg-neutral-50')
+                        }`}
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <span className={`shrink-0 ${
+                            isSelected
+                              ? 'text-blue-500'
+                              : (isDarkMode ? 'text-zinc-600' : 'text-neutral-400')
+                          }`}>
+                            {isSelected ? <CheckSquare size={18} /> : <Square size={18} />}
                           </span>
-                        </div>
-                        <div className={`inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-lg border ${
-                          isDarkMode 
-                            ? 'bg-zinc-900 text-zinc-100 border-zinc-850' 
-                            : 'bg-zinc-800 text-white border-zinc-900 shadow-xs'
-                        }`}>
-                          <Clock size={12} className="text-blue-300 dark:text-blue-400" />
-                          <span>
-                            Czas gry: <strong className="font-extrabold text-white">{(item.minutes ?? 0)} min {(item.seconds ?? 0)} sek</strong>
-                          </span>
-                        </div>
-                      </div>
 
-                      <div className="flex items-center gap-3">
-                        <div className="flex flex-col items-end">
-                          <span className="text-[10px] uppercase font-bold text-neutral-800 dark:text-zinc-400 tracking-wider">Wynik</span>
-                          <span className="text-sm font-mono font-black text-blue-600 dark:text-blue-400">+{item.score}</span>
+                          <div className="flex flex-col gap-2 items-start min-w-0">
+                            <div className={`inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-lg border ${
+                              isDarkMode 
+                                ? 'bg-zinc-900 text-zinc-100 border-zinc-850' 
+                                : 'bg-zinc-800 text-white border-zinc-900 shadow-xs'
+                            }`}>
+                              <Calendar size={12} className="text-blue-300 dark:text-blue-400 shrink-0" />
+                              <span>
+                                Data: <strong className="font-extrabold text-white">{item.date}</strong>
+                              </span>
+                            </div>
+                            <div className={`inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-lg border tabular-nums ${
+                              isDarkMode 
+                                ? 'bg-zinc-900 text-zinc-100 border-zinc-850' 
+                                : 'bg-zinc-800 text-white border-zinc-900 shadow-xs'
+                            }`}>
+                              <Clock size={12} className="text-blue-300 dark:text-blue-400" />
+                              <span>
+                                Czas gry: <strong className="font-extrabold text-white">{(item.minutes ?? 0)} min {(item.seconds ?? 0)} sek</strong>
+                              </span>
+                            </div>
+                          </div>
                         </div>
-                        <button
-                          onClick={() => handleDeleteHistoryItem(item.id)}
-                          className={`p-1.5 rounded-lg transition-colors ${
-                            isDarkMode ? 'hover:bg-red-950/50 text-zinc-500 hover:text-red-400' : 'hover:bg-red-50 text-neutral-400 hover:text-red-600'
-                          }`}
-                          title="Usuń ten wpis z historii"
-                        >
-                          <Trash2 size={16} />
-                        </button>
+
+                        <div className="flex items-center gap-3 shrink-0">
+                          <div className="flex flex-col items-end">
+                            <span className="text-[10px] uppercase font-bold text-neutral-800 dark:text-zinc-400 tracking-wider">Wynik</span>
+                            <span className="text-sm font-mono font-black text-blue-600 dark:text-blue-400 tabular-nums">+{item.score}</span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleDeleteHistoryItem(item.id);
+                            }}
+                            className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
+                              isDarkMode ? 'hover:bg-red-950/50 text-zinc-500 hover:text-red-400' : 'hover:bg-red-50 text-neutral-400 hover:text-red-600'
+                            }`}
+                            title="Usuń ten wpis z historii"
+                          >
+                            <Trash2 size={16} />
+                          </button>
+                        </div>
                       </div>
-                    </div>
-                  ))
+                    );
+                  })
                 )}
               </div>
 
@@ -4811,6 +4927,7 @@ const getPitchClass = (p: string): number | null => {
                         <button
                           onClick={() => {
                             setHistory([]);
+                            setSelectedHistoryIds([]);
                             localStorage.removeItem('piano_practice_history');
                             setShowClearConfirm(false);
                           }}
