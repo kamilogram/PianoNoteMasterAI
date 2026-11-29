@@ -57,9 +57,12 @@ const KEY_SIGNATURES = {
 const NOTE_NAMES = ['C', 'D', 'E', 'F', 'G', 'A', 'B'];
 const CHROMATIC_NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 
-const ALL_CALIBRATION_PITCHES = Array.from({ length: 7 }, (_, i) => i + 1).flatMap(octave =>
-  CHROMATIC_NOTE_NAMES.map(note => `${note}${octave}`)
-);
+const ALL_CALIBRATION_PITCHES = [
+  'A0', 'A#0', 'B0',
+  ...Array.from({ length: 7 }, (_, i) => i + 1).flatMap(octave =>
+    CHROMATIC_NOTE_NAMES.map(note => `${note}${octave}`)
+  )
+];
 
 export interface LedgerOption {
   id: string;
@@ -688,10 +691,15 @@ export default function App() {
   const [noiseCalibMessage, setNoiseCalibMessage] = useState<string | null>(null);
   const [showAudioInputModal, setShowAudioInputModal] = useState<boolean>(false);
   const showAudioInputModalRef = useRef<boolean>(false);
+  const [soundBindTargetPitch, setSoundBindTargetPitch] = useState<string>('C2');
+  const [soundBindOctaveGroup, setSoundBindOctaveGroup] = useState<number>(2);
+  const [isBindingAudioSample, setIsBindingAudioSample] = useState<boolean>(false);
+  const [soundBindMessage, setSoundBindMessage] = useState<{ text: string; type: 'success' | 'warn' } | null>(null);
   useEffect(() => {
     showAudioInputModalRef.current = showAudioInputModal;
     if (!showAudioInputModal) {
       audioInputService.cancelSampleCapture();
+      setIsBindingAudioSample(false);
     }
   }, [showAudioInputModal]);
 
@@ -970,6 +978,45 @@ export default function App() {
   const handleResetCalibration = () => {
     setTransposeOffset(0);
     setCustomPitchMap({});
+    const updated = audioInputService.clearSoundBindings();
+    setMicCalibration(updated);
+    setSoundBindMessage(null);
+  };
+
+  const handleCaptureAndBindSound = async () => {
+    if (!soundBindTargetPitch || isBindingAudioSample || audioInputStatus.isCalibratingNoise || audioInputStatus.isCapturingSample) {
+      return;
+    }
+    setSoundBindMessage(null);
+    setIsBindingAudioSample(true);
+    try {
+      const sample = await audioInputService.captureSpectrumSample(900, 9000);
+      if (!sample) {
+        setSoundBindMessage({
+          text: 'Przerwano lub nie usłyszano dźwięku w ciągu 9 s — zagraj klawisz wyraźniej bliżej mikrofonu.',
+          type: 'warn'
+        });
+        return;
+      }
+      const res = audioInputService.learnSoundBindingFromSample(soundBindTargetPitch, sample);
+      if (!res) {
+        setSoundBindMessage({
+          text: 'Nie udało się zapisać wyraźnego widma tego dźwięku — spróbuj przytrzymać klawisz nieco dłużej (~1 s).',
+          type: 'warn'
+        });
+        return;
+      }
+      setMicCalibration(res.config);
+      const rawHint = res.binding.detectedRawPitch
+        ? ` (wcześniej wykrywane jako ${res.binding.detectedRawPitch})`
+        : ' (zapisano z widma niskiego tonu)';
+      setSoundBindMessage({
+        text: `Przypisano zagrany dźwięk do nuty ${res.binding.targetPitch}${rawHint}. Zagraj ponownie, aby przetestować w podglądzie na żywo!`,
+        type: 'success'
+      });
+    } finally {
+      setIsBindingAudioSample(false);
+    }
   };
 
   const startDateTimeRef = useRef<Date | null>(null);
@@ -2837,7 +2884,8 @@ const getPitchClass = (p: string): number | null => {
   }, [selectedKeySignature, selectedMaxNotes, selectedAccidentals]);
 
   const handlePianoPress = useCallback((pitch: string, isFromAudioInput = false, strokeId?: number, isNewAttack = false, source?: AudioInputSource) => {
-    if (soundEnabled) {
+    const isMicEvent = isFromAudioInput && source !== 'midi';
+    if (soundEnabled && !isMicEvent) {
       audioService.playNote(pitch);
     }
     
@@ -2879,11 +2927,10 @@ const getPitchClass = (p: string): number | null => {
 
     let isLastOfBeat = false;
     const isListeningModeActive = isFromAudioInput || isListeningModeRef.current || audioInputStatus.isMicActive || audioInputStatus.isMidiConnected;
-    const isMicEvent = isFromAudioInput && source !== 'midi';
 
     // Guard against acoustic/frame overflow immediately after completing the previous beat:
     // 1. A note from the exact same physical strokeId that completed the previous beat cannot also credit the next beat.
-    // 2. For microphone input, ignore echoes/late FFT partials arriving within 210ms of beat transition.
+    // 2. For microphone input, ignore echoes/late FFT partials arriving within 260ms of beat transition.
     if (isFromAudioInput) {
       if (
         strokeId !== undefined &&
@@ -2894,7 +2941,7 @@ const getPitchClass = (p: string): number | null => {
       }
 
       const timeSinceBeatActivated = Date.now() - beatActivatedAtRef.current;
-      if (isMicEvent && timeSinceBeatActivated < 210) {
+      if (isMicEvent && timeSinceBeatActivated < 260) {
         return;
       }
     }
@@ -6414,7 +6461,7 @@ const getPitchClass = (p: string): number | null => {
                                 </div>
                               )}
 
-                              {audioInputStatus.isCapturingSample && (
+                              {audioInputStatus.isCapturingSample && !isBindingAudioSample && (
                                 <div className="mt-2.5 p-2.5 rounded-lg bg-indigo-500/10 border border-indigo-500/30 space-y-1.5">
                                   <div className="flex items-center justify-between text-[11px] font-bold text-indigo-600 dark:text-indigo-300">
                                     <span>
@@ -6813,13 +6860,13 @@ const getPitchClass = (p: string): number | null => {
 
                 {/* Instrument Sound Calibration & Remapping Section */}
                 <div className={`p-4 rounded-xl border transition-all ${
-                  transposeOffset !== 0 || Object.keys(customPitchMap).length > 0
+                  transposeOffset !== 0 || Object.keys(customPitchMap).length > 0 || (micCalibration.soundBindings?.length ?? 0) > 0
                     ? (isDarkMode ? 'bg-amber-950/20 border-amber-500/40' : 'bg-amber-50/80 border-amber-300')
                     : (isDarkMode ? 'bg-zinc-950/40 border-zinc-800' : 'bg-neutral-50 border-neutral-200')
                 }`}>
                   <div className="flex items-center justify-between mb-2">
                     <div className="flex items-center gap-2">
-                      <SlidersHorizontal size={18} className={transposeOffset !== 0 || Object.keys(customPitchMap).length > 0 ? "text-amber-500" : "text-neutral-400"} />
+                      <SlidersHorizontal size={18} className={transposeOffset !== 0 || Object.keys(customPitchMap).length > 0 || (micCalibration.soundBindings?.length ?? 0) > 0 ? "text-amber-500" : "text-neutral-400"} />
                       <span className="font-semibold text-sm">Kalibracja i Remapowanie Dźwięków</span>
                     </div>
                     <div className="flex items-center gap-1.5">
@@ -6836,7 +6883,7 @@ const getPitchClass = (p: string): number | null => {
                         <span>Instrukcja</span>
                         {showCalibrationHelp ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
                       </button>
-                      {(transposeOffset !== 0 || Object.keys(customPitchMap).length > 0) && (
+                      {(transposeOffset !== 0 || Object.keys(customPitchMap).length > 0 || (micCalibration.soundBindings?.length ?? 0) > 0) && (
                         <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-600 dark:text-amber-400 border border-amber-500/30">
                           AKTYWNA
                         </span>
@@ -6845,7 +6892,7 @@ const getPitchClass = (p: string): number | null => {
                   </div>
 
                   <p className="text-xs text-neutral-500 dark:text-zinc-400 leading-relaxed mb-3">
-                    Jeśli dźwięki z Twojego pianina nie pasują do nut w aplikacji (np. wyemitowany dźwięk wskazuje inną oktawę lub ton), ustaw przesunięcie lub przypisz klawisze ręcznie.
+                    Jeśli aplikacja nie rozpoznaje niższych dźwięków z pianina lub myli wybrane klawisze, zagraj konkretny dźwięk i przypisz go bezpośrednio do nuty w aplikacji.
                   </p>
 
                   {/* Step-by-Step Calibration Help Guide Box */}
@@ -6866,68 +6913,43 @@ const getPitchClass = (p: string): number | null => {
                           <div className="flex items-center gap-2 pb-2 border-b border-blue-500/20">
                             <Lightbulb size={16} className="text-amber-500 shrink-0" />
                             <h4 className="font-bold text-xs text-blue-700 dark:text-blue-300">
-                              Jak łatwo skalibrować dźwięki instrumentu?
+                              Jak łatwo przypisać lub skalibrować dźwięki instrumentu?
                             </h4>
                           </div>
 
                           <div className="space-y-2 text-xs leading-relaxed">
-                            {/* Step 1 */}
                             <div className="flex items-start gap-2">
                               <span className="font-mono font-bold text-[11px] px-1.5 py-0.2 rounded bg-blue-500/20 text-blue-600 dark:text-blue-400 shrink-0 mt-0.5">
                                 1
                               </span>
                               <div>
-                                <strong className="text-neutral-900 dark:text-zinc-100">Włącz mikrofon i zagraj nutę:</strong>
+                                <strong className="text-neutral-900 dark:text-zinc-100">Przypisz zagrany dźwięk z pianina (najlepsze dla niskich tonów):</strong>
                                 <p className="text-neutral-600 dark:text-zinc-300 text-[11px] mt-0.5">
-                                  Kliknij <em>„Włącz mikrofon”</em> powyżej i zagraj dźwięk na pianinie. Zobacz pole <strong>„Wykryta nuta surowa”</strong> (np. grasz C4, a mikrofon widzi C3 lub C5).
+                                  Wybierz docelową nutę w aplikacji (np. <strong>C2</strong>, <strong>A1</strong> lub <strong>F2</strong>), kliknij <strong>„🎙️ Zagraj dźwięk i przypisz”</strong> i uderz ten klawisz na swoim pianinie (~1 s). Aplikacja zapamięta jego dokładne brzmienie nawet jeśli wcześniej go nie rozpoznawała.
                                 </p>
                               </div>
                             </div>
 
-                            {/* Step 2 */}
                             <div className="flex items-start gap-2">
                               <span className="font-mono font-bold text-[11px] px-1.5 py-0.2 rounded bg-blue-500/20 text-blue-600 dark:text-blue-400 shrink-0 mt-0.5">
                                 2
                               </span>
-                              <div className="space-y-1.5">
-                                <strong className="text-neutral-900 dark:text-zinc-100">Wybierz sposób kalibracji:</strong>
-                                
-                                <div className={`p-2 rounded-lg border text-[11px] ${
-                                  isDarkMode ? 'bg-zinc-900/60 border-zinc-800' : 'bg-white/90 border-blue-100'
-                                }`}>
-                                  <span className="font-bold text-amber-600 dark:text-amber-400 block mb-0.5">
-                                    🎹 Opcja A: Całe pianino jest przesunięte o oktawę
-                                  </span>
-                                  <p className="text-neutral-600 dark:text-zinc-400">
-                                    Kliknij <strong>-12 (oktawa)</strong> w Transpozycji ogólnej, jeśli aplikacja wykrywa dźwięki za wysoko, lub <strong>+12</strong> jeśli za nisko.
-                                  </p>
-                                </div>
-
-                                <div className={`p-2 rounded-lg border text-[11px] ${
-                                  isDarkMode ? 'bg-zinc-900/60 border-zinc-800' : 'bg-white/90 border-blue-100'
-                                }`}>
-                                  <span className="font-bold text-blue-600 dark:text-blue-400 block mb-0.5">
-                                    🎯 Opcja B: Tylko pojedynczy klawisz jest mylony (np. B2 wykrywane jako B3)
-                                  </span>
-                                  <ol className="list-decimal list-inside space-y-0.5 text-neutral-600 dark:text-zinc-400">
-                                    <li>Kliknij niebieski przycisk <strong>„🎙️ Uchwyć z gry”</strong> (zaświeci się na czerwono).</li>
-                                    <li>Zagraj problematyczny klawisz na pianinie (ustawi się w lewym polu).</li>
-                                    <li>W prawym polu wybierz nutę, którą ten klawisz ma faktycznie oznaczać (np. <strong>B2</strong>).</li>
-                                    <li>Kliknij <strong>„+ Dodaj”</strong>.</li>
-                                  </ol>
-                                </div>
+                              <div>
+                                <strong className="text-neutral-900 dark:text-zinc-100">Lub skoryguj oktawę / nazwę nuty:</strong>
+                                <p className="text-neutral-600 dark:text-zinc-300 text-[11px] mt-0.5">
+                                  Użyj <strong>Transpozycji ogólnej</strong> (-12 / +12), jeśli całe pianino jest przesunięte o oktawę, albo <strong>Mapowania nazwy nuty</strong> dla pojedynczego klawisza.
+                                </p>
                               </div>
                             </div>
 
-                            {/* Step 3 */}
                             <div className="flex items-start gap-2">
                               <span className="font-mono font-bold text-[11px] px-1.5 py-0.2 rounded bg-blue-500/20 text-blue-600 dark:text-blue-400 shrink-0 mt-0.5">
                                 3
                               </span>
                               <div>
-                                <strong className="text-neutral-900 dark:text-zinc-100">Sprawdź rezultat:</strong>
+                                <strong className="text-neutral-900 dark:text-zinc-100">Sprawdź w podglądzie na żywo:</strong>
                                 <p className="text-neutral-600 dark:text-zinc-300 text-[11px] mt-0.5">
-                                  Zagraj klawisz ponownie – w polu <strong>„Nuta po kalibracji”</strong> oraz w <strong>„Podglądzie na żywo”</strong> pojawi się już właściwa nuta, która trafi do gry.
+                                  Zagraj klawisz ponownie – w polu <strong>„Podgląd na żywo”</strong> u dołu pojawi się już właściwa nuta gotowa do gry.
                                 </p>
                               </div>
                             </div>
@@ -6936,13 +6958,208 @@ const getPitchClass = (p: string): number | null => {
                           <div className="pt-2 border-t border-blue-500/15 flex items-center gap-1.5 text-[11px] text-neutral-500 dark:text-zinc-400">
                             <Radio size={13} className="text-blue-500 shrink-0" />
                             <span>
-                              <strong>Porada MIDI:</strong> Jeśli posiadasz keyboard/pianino ze złączem USB, podłącz je kablem USB do urządzenia — komunikacja cyfrowa nie wymaga mikrofonu ani kalibracji.
+                              <strong>Porada MIDI:</strong> Jeśli posiadasz keyboard/pianino ze złączem USB, podłącz je kablem USB — komunikacja cyfrowa wykrywa najniższe klawisze bez mikrofonu.
                             </span>
                           </div>
                         </div>
                       </motion.div>
                     )}
                   </AnimatePresence>
+
+                  {/* 0. Direct Acoustic Sound-to-Note Binding (learns actual sound spectrum) */}
+                  <div className={`p-3 rounded-xl border mb-3 space-y-2.5 ${
+                    isDarkMode ? 'bg-indigo-950/25 border-indigo-500/35' : 'bg-indigo-50/70 border-indigo-200 shadow-xs'
+                  }`}>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <h4 className="text-xs font-bold text-indigo-700 dark:text-indigo-300 flex items-center gap-1.5">
+                          <Mic size={14} className="shrink-0" />
+                          <span>Przypisz zagrany dźwięk do konkretnej nuty w aplikacji</span>
+                        </h4>
+                        <p className="text-[11px] text-neutral-600 dark:text-zinc-400 mt-0.5">
+                          Idealne dla niskich klawiszy (np. A1–B2), których mikrofon nie wykrywa automatycznie lub myli z wyższą oktawą.
+                        </p>
+                      </div>
+                      {(micCalibration.soundBindings?.length ?? 0) > 0 && (
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 border border-indigo-500/30">
+                          Nauczone: {micCalibration.soundBindings.length}
+                        </span>
+                      )}
+                    </div>
+
+                    {/* Target Note Selector by Octave */}
+                    <div className="space-y-1.5">
+                      <div className="flex flex-wrap items-center justify-between gap-1.5">
+                        <span className="text-[10px] font-bold uppercase text-neutral-500 dark:text-zinc-400">
+                          1. Wybierz nutę docelową w aplikacji:
+                        </span>
+                        <div className="flex flex-wrap items-center gap-1">
+                          {[
+                            { oct: 1, label: 'A0–B1 (Najniższe)' },
+                            { oct: 2, label: 'Okt. 2 (Bas)' },
+                            { oct: 3, label: 'Okt. 3' },
+                            { oct: 4, label: 'Okt. 4' },
+                            { oct: 5, label: 'Okt. 5' }
+                          ].map(item => (
+                            <button
+                              key={item.oct}
+                              type="button"
+                              disabled={isBindingAudioSample || audioInputStatus.isCalibratingNoise || audioInputStatus.isCapturingSample}
+                              onClick={() => setSoundBindOctaveGroup(item.oct)}
+                              className={`px-2 py-0.5 rounded text-[10px] font-bold border transition-colors ${
+                                soundBindOctaveGroup === item.oct
+                                  ? 'bg-indigo-600 text-white border-indigo-600'
+                                  : (isDarkMode ? 'bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-zinc-200' : 'bg-white border-neutral-200 text-neutral-600 hover:bg-neutral-100')
+                              }`}
+                            >
+                              {item.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-6 sm:grid-cols-12 gap-1">
+                        {(soundBindOctaveGroup === 1
+                          ? ['A0', 'A#0', 'B0', ...CHROMATIC_NOTE_NAMES.map(n => `${n}1`)]
+                          : CHROMATIC_NOTE_NAMES.map(n => `${n}${soundBindOctaveGroup}`)
+                        ).map(pitch => {
+                          const isSelected = soundBindTargetPitch === pitch;
+                          const isAlreadyBound = (micCalibration.soundBindings || []).some(b => b.targetPitch === pitch);
+                          return (
+                            <button
+                              key={pitch}
+                              type="button"
+                              disabled={isBindingAudioSample || audioInputStatus.isCalibratingNoise || audioInputStatus.isCapturingSample}
+                              onClick={() => {
+                                setSoundBindTargetPitch(pitch);
+                                setCalibrationTargetOutput(pitch);
+                                setSoundBindMessage(null);
+                              }}
+                              className={`py-1 rounded text-[10px] font-mono font-bold border transition-all relative ${
+                                isSelected
+                                  ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                                  : isAlreadyBound
+                                    ? (isDarkMode ? 'bg-emerald-950/50 border-emerald-500/40 text-emerald-300' : 'bg-emerald-50 border-emerald-300 text-emerald-700')
+                                    : (isDarkMode ? 'bg-zinc-900 border-zinc-800 text-zinc-300 hover:bg-zinc-800' : 'bg-white border-neutral-200 text-neutral-700 hover:bg-neutral-100')
+                              }`}
+                              title={isAlreadyBound ? `${pitch} ma już przypisaną próbkę` : `Wybierz ${pitch}`}
+                            >
+                              {pitch}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* Action Bar */}
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                      <div className="flex items-center gap-2 text-xs">
+                        <span className="text-neutral-500 dark:text-zinc-400">Wybrana nuta:</span>
+                        <span className="px-2 py-0.5 rounded-md font-mono font-black text-xs bg-indigo-600 text-white">
+                          {soundBindTargetPitch}
+                        </span>
+                      </div>
+
+                      {!(isBindingAudioSample && audioInputStatus.isCapturingSample) ? (
+                        <button
+                          type="button"
+                          disabled={audioInputStatus.isCalibratingNoise || audioInputStatus.isCapturingSample}
+                          onClick={handleCaptureAndBindSound}
+                          className="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white shadow-xs transition-all flex items-center gap-1.5"
+                        >
+                          <Mic size={13} />
+                          <span>Zagraj dźwięk i przypisz do {soundBindTargetPitch}</span>
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            audioInputService.cancelSampleCapture();
+                            setIsBindingAudioSample(false);
+                          }}
+                          className="px-3 py-1.5 rounded-lg text-xs font-bold bg-red-500/15 text-red-600 dark:text-red-400 border border-red-500/30 hover:bg-red-500/25 transition-all"
+                        >
+                          Anuluj nasłuch
+                        </button>
+                      )}
+                    </div>
+
+                    {/* Live Capture Progress inside Sound Binding Card */}
+                    {isBindingAudioSample && audioInputStatus.isCapturingSample && (
+                      <div className="p-2.5 rounded-lg bg-indigo-500/15 border border-indigo-500/35 space-y-1.5">
+                        <div className="flex items-center justify-between text-[11px] font-bold text-indigo-700 dark:text-indigo-300">
+                          <span>
+                            {audioInputStatus.captureStage === 'waiting_sound'
+                              ? `🎧 Czekam — zagraj i przytrzymaj klawisz dla ${soundBindTargetPitch}...`
+                              : `🔴 Nagrywam brzmienie dla ${soundBindTargetPitch} (${Math.round(audioInputStatus.captureProgress * 100)}%)`}
+                          </span>
+                          <span className="font-mono">
+                            {audioInputStatus.currentPeakDb > -99 ? `${audioInputStatus.currentPeakDb.toFixed(0)} dB` : ''}
+                          </span>
+                        </div>
+                        <div className="h-1.5 w-full rounded-full bg-neutral-200 dark:bg-zinc-800 overflow-hidden">
+                          <div
+                            className={`h-full transition-all duration-75 ${
+                              audioInputStatus.captureStage === 'waiting_sound' ? 'bg-indigo-400 animate-pulse w-1/3' : 'bg-emerald-500'
+                            }`}
+                            style={
+                              audioInputStatus.captureStage === 'recording'
+                                ? { width: `${Math.max(8, Math.round(audioInputStatus.captureProgress * 100))}%` }
+                                : undefined
+                            }
+                          />
+                        </div>
+                      </div>
+                    )}
+
+                    {soundBindMessage && !isBindingAudioSample && (
+                      <div className={`text-[11px] font-medium ${
+                        soundBindMessage.type === 'warn'
+                          ? 'text-amber-600 dark:text-amber-400'
+                          : 'text-emerald-600 dark:text-emerald-400'
+                      }`}>
+                        {soundBindMessage.type === 'warn' ? '⚠️' : '✓'} {soundBindMessage.text}
+                      </div>
+                    )}
+
+                    {/* List of Active Learned Sound Bindings */}
+                    {(micCalibration.soundBindings?.length ?? 0) > 0 && (
+                      <div className="pt-1 space-y-1.5 max-h-40 overflow-y-auto pr-1">
+                        {micCalibration.soundBindings.map((binding) => (
+                          <div
+                            key={binding.id}
+                            className={`flex items-center justify-between p-2 rounded-lg text-xs border ${
+                              isDarkMode ? 'bg-zinc-900/90 border-zinc-800' : 'bg-white border-indigo-100'
+                            }`}
+                          >
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="font-semibold text-neutral-700 dark:text-zinc-200">
+                                🔊 Próbka z pianina
+                              </span>
+                              <span className="text-[10px] font-mono text-neutral-400 dark:text-zinc-500">
+                                ({binding.peakDb.toFixed(0)} dB{binding.detectedRawPitch ? `, surowo: ${binding.detectedRawPitch}` : ''})
+                              </span>
+                              <span className="text-indigo-500 font-bold">➔</span>
+                              <span className="font-mono font-extrabold text-emerald-600 dark:text-emerald-400">
+                                {binding.targetPitch}
+                              </span>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const updated = audioInputService.removeSoundBinding(binding.id);
+                                setMicCalibration(updated);
+                              }}
+                              className="p-1 rounded text-neutral-400 hover:text-red-500 hover:bg-red-500/10 transition-colors"
+                              title={`Usuń przypisanie dla ${binding.targetPitch}`}
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
 
                   {/* 1. Global Transpose Offset */}
                   <div className={`p-3 rounded-xl border mb-3 ${
@@ -6993,7 +7210,7 @@ const getPitchClass = (p: string): number | null => {
                   <div className={`p-3 rounded-xl border mb-3 ${
                     isDarkMode ? 'bg-zinc-900/80 border-zinc-800' : 'bg-white border-neutral-200 shadow-xs'
                   }`}>
-                    <h4 className="text-xs font-bold mb-2">Ręczne przypisanie konkretnej nuty</h4>
+                    <h4 className="text-xs font-bold mb-2">Ręczne przypisanie konkretnej nazwy nuty</h4>
                     
                     <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 mb-3">
                       {/* Source/Detected Note */}
@@ -7077,7 +7294,7 @@ const getPitchClass = (p: string): number | null => {
                       </div>
                     ) : (
                       <p className="text-[11px] text-neutral-400 dark:text-zinc-500 italic">
-                        Brak indywidualnych reguł mapowania.
+                        Brak indywidualnych reguł mapowania nazw.
                       </p>
                     )}
                   </div>
@@ -7099,7 +7316,7 @@ const getPitchClass = (p: string): number | null => {
                   </div>
 
                   {/* Reset all calibration */}
-                  {(transposeOffset !== 0 || Object.keys(customPitchMap).length > 0) && (
+                  {(transposeOffset !== 0 || Object.keys(customPitchMap).length > 0 || (micCalibration.soundBindings?.length ?? 0) > 0) && (
                     <div className="mt-3 flex justify-end">
                       <button
                         onClick={handleResetCalibration}

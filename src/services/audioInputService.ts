@@ -21,6 +21,21 @@ export interface LearnedInstrumentProfile {
   chordSampleCount: number;
 }
 
+export interface SpectralPeakFeature {
+  freqHz: number;
+  relWeight: number;
+}
+
+export interface CustomSoundBinding {
+  id: string;
+  targetPitch: string;
+  detectedRawPitch: string | null;
+  peaks: SpectralPeakFeature[];
+  rms: number;
+  peakDb: number;
+  createdAt: string;
+}
+
 export interface MicCalibrationConfig {
   noiseGateRms: number;        // 0.0012 .. 0.025
   minPeakDb: number;           // -85 .. -40
@@ -31,18 +46,20 @@ export interface MicCalibrationConfig {
   lastNoiseCalibrationRms: number | null;
   lastNoiseCalibrationDb: number | null;
   learnedProfile: LearnedInstrumentProfile | null;
+  soundBindings: CustomSoundBinding[];
 }
 
 export const DEFAULT_MIC_CALIBRATION: MicCalibrationConfig = {
-  noiseGateRms: 0.0032,
-  minPeakDb: -68,
-  minSnrDb: 11.0,
-  secondaryVoiceRatio: 0.08,
-  octaveSuppression: 0.40,
-  bassBoostDb: 7.0,
+  noiseGateRms: 0.0048,
+  minPeakDb: -63,
+  minSnrDb: 12.5,
+  secondaryVoiceRatio: 0.11,
+  octaveSuppression: 0.48,
+  bassBoostDb: 6.5,
   lastNoiseCalibrationRms: null,
   lastNoiseCalibrationDb: null,
-  learnedProfile: null
+  learnedProfile: null,
+  soundBindings: []
 };
 
 export interface MicCalibrationPreset {
@@ -141,6 +158,37 @@ function sanitizeLearnedProfile(
   };
 }
 
+function sanitizeSoundBindings(arr: unknown, base: CustomSoundBinding[] = []): CustomSoundBinding[] {
+  if (!Array.isArray(arr)) return base;
+  const cleaned: CustomSoundBinding[] = [];
+  for (const item of arr) {
+    if (!item || typeof item !== 'object') continue;
+    const obj = item as Partial<CustomSoundBinding>;
+    if (typeof obj.targetPitch !== 'string' || !/^[A-G]#?-?\d+$/.test(obj.targetPitch)) continue;
+    if (!Array.isArray(obj.peaks) || obj.peaks.length === 0) continue;
+    const peaks: SpectralPeakFeature[] = obj.peaks
+      .filter(p => p && typeof p.freqHz === 'number' && Number.isFinite(p.freqHz) && p.freqHz >= 25 && p.freqHz <= 4200 && typeof p.relWeight === 'number' && Number.isFinite(p.relWeight) && p.relWeight > 0)
+      .slice(0, 12)
+      .map(p => ({ freqHz: p.freqHz, relWeight: p.relWeight }));
+    if (peaks.length === 0) continue;
+    const norm = Math.sqrt(peaks.reduce((sum, p) => sum + p.relWeight * p.relWeight, 0));
+    if (norm <= 0) continue;
+    for (const p of peaks) {
+      p.relWeight = p.relWeight / norm;
+    }
+    cleaned.push({
+      id: typeof obj.id === 'string' && obj.id ? obj.id : `${obj.targetPitch}_${Date.now()}`,
+      targetPitch: obj.targetPitch,
+      detectedRawPitch: typeof obj.detectedRawPitch === 'string' ? obj.detectedRawPitch : null,
+      peaks,
+      rms: clamp(Number(obj.rms) || 0.004, 0.0012, 0.2),
+      peakDb: clamp(Number(obj.peakDb) || -64, -90, -10),
+      createdAt: typeof obj.createdAt === 'string' ? obj.createdAt : new Date().toISOString()
+    });
+  }
+  return cleaned;
+}
+
 function sanitizeCalibration(input: Partial<MicCalibrationConfig>, base: MicCalibrationConfig = DEFAULT_MIC_CALIBRATION): MicCalibrationConfig {
   return {
     noiseGateRms: clamp(input.noiseGateRms ?? base.noiseGateRms, 0.0012, 0.025),
@@ -160,7 +208,11 @@ function sanitizeCalibration(input: Partial<MicCalibrationConfig>, base: MicCali
     learnedProfile:
       input.learnedProfile !== undefined
         ? sanitizeLearnedProfile(input.learnedProfile, base.learnedProfile)
-        : base.learnedProfile
+        : base.learnedProfile,
+    soundBindings:
+      input.soundBindings !== undefined
+        ? sanitizeSoundBindings(input.soundBindings, base.soundBindings)
+        : base.soundBindings
   };
 }
 
@@ -254,6 +306,9 @@ class AudioInputService {
   private sampleCaptureRecordStart: number = 0;
   private sampleCaptureDurationMs: number = 1100;
   private sampleWaitHotFrames: number = 0;
+  private sampleWaitBaselineRmsSum: number = 0;
+  private sampleWaitBaselineDbSum: number = 0;
+  private sampleWaitBaselineCount: number = 0;
   private sampleQuietSince: number | null = null;
   private sampleSumMag: Float32Array | null = null;
   private sampleFrameCount: number = 0;
@@ -301,6 +356,19 @@ class AudioInputService {
       const raw = localStorage.getItem(MIC_CALIBRATION_STORAGE_KEY);
       if (!raw) return { ...DEFAULT_MIC_CALIBRATION };
       const parsed = JSON.parse(raw) as Partial<MicCalibrationConfig>;
+      const hasBindings = Array.isArray(parsed.soundBindings) && parsed.soundBindings.length > 0;
+      // Upgrade untouched factory defaults when no user calibration/profile/bindings exist
+      if (
+        !parsed.lastNoiseCalibrationRms &&
+        !parsed.learnedProfile &&
+        !hasBindings &&
+        (
+          (parsed.noiseGateRms !== undefined && parsed.noiseGateRms <= 0.0035 && parsed.minPeakDb !== undefined && parsed.minPeakDb <= -66) ||
+          (parsed.noiseGateRms === 0.0065 && parsed.minPeakDb === -58 && parsed.bassBoostDb === 5.0)
+        )
+      ) {
+        return { ...DEFAULT_MIC_CALIBRATION };
+      }
       return sanitizeCalibration(parsed, DEFAULT_MIC_CALIBRATION);
     } catch {
       return { ...DEFAULT_MIC_CALIBRATION };
@@ -318,7 +386,10 @@ class AudioInputService {
   }
 
   public getMicCalibration(): MicCalibrationConfig {
-    return { ...this.calibration };
+    return {
+      ...this.calibration,
+      soundBindings: [...(this.calibration.soundBindings || [])]
+    };
   }
 
   public setMicCalibration(patch: Partial<MicCalibrationConfig>): MicCalibrationConfig {
@@ -334,7 +405,7 @@ class AudioInputService {
   }
 
   public resetMicCalibration(): MicCalibrationConfig {
-    this.calibration = { ...DEFAULT_MIC_CALIBRATION };
+    this.calibration = { ...DEFAULT_MIC_CALIBRATION, soundBindings: [] };
     if (this.bassBoostFilter) {
       this.bassBoostFilter.gain.value = this.calibration.bassBoostDb;
     }
@@ -343,6 +414,17 @@ class AudioInputService {
       this.onCalibrationCallback(this.getMicCalibration());
     }
     return this.getMicCalibration();
+  }
+
+  public removeSoundBinding(idOrTargetPitch: string): MicCalibrationConfig {
+    const nextBindings = (this.calibration.soundBindings || []).filter(
+      b => b.id !== idOrTargetPitch && b.targetPitch !== idOrTargetPitch
+    );
+    return this.setMicCalibration({ soundBindings: nextBindings });
+  }
+
+  public clearSoundBindings(): MicCalibrationConfig {
+    return this.setMicCalibration({ soundBindings: [] });
   }
 
   public setCallbacks(
@@ -624,6 +706,9 @@ class AudioInputService {
       this.sampleCaptureRecordStart = 0;
       this.sampleCaptureDurationMs = Math.max(500, durationMs);
       this.sampleWaitHotFrames = 0;
+      this.sampleWaitBaselineRmsSum = 0;
+      this.sampleWaitBaselineDbSum = 0;
+      this.sampleWaitBaselineCount = 0;
       this.sampleQuietSince = null;
       this.sampleSumMag = this.freqDbBuffer ? new Float32Array(this.freqDbBuffer.length) : null;
       this.sampleFrameCount = 0;
@@ -651,6 +736,9 @@ class AudioInputService {
     this.sampleRmsSum = 0;
     this.sampleRmsCount = 0;
     this.sampleWaitHotFrames = 0;
+    this.sampleWaitBaselineRmsSum = 0;
+    this.sampleWaitBaselineDbSum = 0;
+    this.sampleWaitBaselineCount = 0;
     this.sampleQuietSince = null;
     this.status.isCapturingSample = false;
     this.status.captureStage = 'idle';
@@ -736,9 +824,9 @@ class AudioInputService {
           ? sortedDb[Math.min(sortedDb.length - 1, Math.floor(sortedDb.length * 0.90))]
           : -72;
 
-        // Place gate comfortably above the 95th percentile room noise RMS and 90th percentile spectral peak
-        const nextNoiseGate = clamp(Math.round(rmsP95 * 1.45 * 10000) / 10000, 0.0018, 0.025);
-        const nextMinPeakDb = clamp(Math.round(peakDbP90 + 4.0), -82, -42);
+        // Place gate safely above the 95th percentile room noise RMS and 90th percentile spectral peak
+        const nextNoiseGate = clamp(Math.round(rmsP95 * 1.85 * 10000) / 10000, 0.0040, 0.025);
+        const nextMinPeakDb = clamp(Math.round(peakDbP90 + 6.5), -74, -42);
 
         const updated = this.setMicCalibration({
           noiseGateRms: nextNoiseGate,
@@ -788,23 +876,37 @@ class AudioInputService {
       this.status.detectedFrequency = null;
 
       if (this.sampleCaptureStage === 'waiting_sound') {
-        const triggerRms = Math.max(0.0018, this.calibration.noiseGateRms * 0.65);
-        const isSoundPresent = rms > triggerRms || (framePeakDb >= -76 && rms >= 0.0014);
-        if (isSoundPresent) {
-          this.sampleWaitHotFrames++;
-          if (this.sampleWaitHotFrames >= 2) {
-            this.sampleCaptureStage = 'recording';
-            this.sampleCaptureRecordStart = now;
-            this.sampleQuietSince = null;
-            this.status.captureStage = 'recording';
-            this.status.captureProgress = 0;
-            this.notifyStatus();
+        const waitElapsed = now - this.sampleCaptureWaitStart;
+        if (waitElapsed < 140 || this.sampleWaitBaselineCount < 6) {
+          this.sampleWaitBaselineRmsSum += rms;
+          if (framePeakDb > -120) {
+            this.sampleWaitBaselineDbSum += framePeakDb;
+          } else {
+            this.sampleWaitBaselineDbSum += -95;
           }
+          this.sampleWaitBaselineCount++;
         } else {
-          this.sampleWaitHotFrames = 0;
+          const baseRms = this.sampleWaitBaselineRmsSum / Math.max(1, this.sampleWaitBaselineCount);
+          const baseDb = this.sampleWaitBaselineDbSum / Math.max(1, this.sampleWaitBaselineCount);
+          const isSoundPresent =
+            rms > Math.max(0.0020, baseRms * 1.55) ||
+            (framePeakDb >= Math.max(-76, baseDb + 5.5) && rms >= 0.0014);
+          if (isSoundPresent) {
+            this.sampleWaitHotFrames++;
+            if (this.sampleWaitHotFrames >= 2) {
+              this.sampleCaptureStage = 'recording';
+              this.sampleCaptureRecordStart = now;
+              this.sampleQuietSince = null;
+              this.status.captureStage = 'recording';
+              this.status.captureProgress = 0;
+              this.notifyStatus();
+            }
+          } else {
+            this.sampleWaitHotFrames = 0;
+          }
         }
 
-        if (now - this.sampleCaptureWaitStart >= this.sampleCaptureWaitTimeoutMs) {
+        if (waitElapsed >= this.sampleCaptureWaitTimeoutMs) {
           this.cancelSampleCapture();
         } else if (now - this.lastNotifyTime > 60) {
           this.lastNotifyTime = now;
@@ -884,10 +986,20 @@ class AudioInputService {
     let primaryFreq: number | null = null;
     const cfg = this.calibration;
 
-    if (rms > cfg.noiseGateRms) {
+    const hasBindings = Boolean(cfg.soundBindings && cfg.soundBindings.length > 0);
+    const minBindingRmsFloor = cfg.lastNoiseCalibrationRms !== null ? cfg.lastNoiseCalibrationRms * 1.25 : 0.0020;
+    const gateEntryRms = hasBindings
+      ? Math.min(cfg.noiseGateRms * 0.70, Math.max(minBindingRmsFloor, 0.0022))
+      : cfg.noiseGateRms * 0.72;
+    const gateEntryDb = hasBindings
+      ? Math.min(cfg.minPeakDb - 5, -75)
+      : cfg.minPeakDb - 6;
+
+    if (rms > gateEntryRms && framePeakDb >= gateEntryDb) {
       this.silenceStartedTime = null;
 
-      const yinFreq = this.detectPitchYin(yinWindow, sampleRate);
+      const passesMainGate = rms > cfg.noiseGateRms && framePeakDb >= cfg.minPeakDb - 2;
+      const yinFreq = passesMainGate ? this.detectPitchYin(yinWindow, sampleRate) : -1;
       let yinPitch: string | null = null;
       let yinMidi: number | null = null;
       if (yinFreq !== -1) {
@@ -895,7 +1007,18 @@ class AudioInputService {
         yinPitch = this.midiToPitchName(yinMidi);
       }
 
-      const polyPitches = this.detectPolyphonicPitches(this.freqDbBuffer, sampleRate, cfg);
+      // Allow quiet-RMS tonal bass notes through polyphonic FFT only when SNR is clearly tonal
+      const polyPitches = (passesMainGate || framePeakDb >= cfg.minPeakDb - 5)
+        ? this.detectPolyphonicPitches(
+            this.freqDbBuffer,
+            sampleRate,
+            passesMainGate ? cfg : { ...cfg, minSnrDb: Math.min(18, cfg.minSnrDb + 2.0) }
+          )
+        : [];
+
+      const bindingMatch = hasBindings
+        ? this.matchCustomSoundBinding(this.freqDbBuffer, sampleRate, rms, framePeakDb, cfg)
+        : null;
 
       if (polyPitches.length >= 2) {
         // Multiple simultaneous notes detected via harmonic spectrum
@@ -908,18 +1031,25 @@ class AudioInputService {
             primaryFreq = Math.round(440 * Math.pow(2, (firstMidi - 69) / 12) * 10) / 10;
           }
         }
+      } else if (bindingMatch && (polyPitches.length === 0 || bindingMatch.cosineSim >= 0.76)) {
+        // User-trained sound fingerprint override/recognition (ideal for deep bass keys)
+        framePitches = [bindingMatch.pitch];
+        const targetMidi = this.pitchNameToMidi(bindingMatch.pitch);
+        if (targetMidi !== null) {
+          primaryFreq = Math.round(440 * Math.pow(2, (targetMidi - 69) / 12) * 10) / 10;
+        }
       } else if (polyPitches.length === 1 && yinPitch && yinMidi !== null) {
-        // Cross-arbitration for bass notes: if FFT sees the lower octave/fifth below G3 (e.g. C2 when YIN jumped to C3), trust the longer 16384-pt FFT
+        // Cross-arbitration for bass notes: trust 16384-pt FFT over 4096-pt YIN when YIN jumps up an octave/fifth/harmonic
         const polyMidi = this.pitchNameToMidi(polyPitches[0]);
-        if (polyMidi !== null && polyMidi <= 55 && (yinMidi - polyMidi === 12 || yinMidi - polyMidi === 19 || yinMidi - polyMidi === 24)) {
+        if (polyMidi !== null && polyMidi <= 55 && (yinMidi - polyMidi === 12 || yinMidi - polyMidi === 19 || yinMidi - polyMidi === 24 || yinMidi - polyMidi === 28)) {
           framePitches = polyPitches;
           primaryFreq = Math.round(440 * Math.pow(2, (polyMidi - 69) / 12) * 10) / 10;
         } else {
           framePitches = [yinPitch];
           primaryFreq = Math.round(yinFreq * 10) / 10;
         }
-      } else if (yinPitch) {
-        // Fast monophonic YIN lock
+      } else if (yinPitch && framePeakDb >= cfg.minPeakDb && this.hasSpectralPitchSupport(this.freqDbBuffer, sampleRate, yinPitch, cfg)) {
+        // Fast monophonic YIN lock, gated by spectral tonal support so room hum never bypasses minPeakDb/SNR
         framePitches = [yinPitch];
         primaryFreq = Math.round(yinFreq * 10) / 10;
       } else if (polyPitches.length === 1) {
@@ -931,7 +1061,7 @@ class AudioInputService {
         }
       }
 
-      const requiredStableFrames = 2;
+      const requiredStableFrames = 3;
       const activeSet = new Set(framePitches);
       const pitchesToTrigger: string[] = [];
 
@@ -1037,8 +1167,8 @@ class AudioInputService {
       }
     }
 
-    // Only surface pitches in UI once stabilized (prevents 1-frame noise flickers)
-    const minDisplayFrames = 2;
+    // Only surface pitches in UI once stabilized (prevents 1-2 frame noise flickers)
+    const minDisplayFrames = 3;
     const stablePitches = framePitches.filter(p => (this.pitchStates.get(p)?.stableCount ?? 0) >= minDisplayFrames);
     const displayPitches = stablePitches.length > 0 ? stablePitches : [];
     const primaryPitch = displayPitches[0] ?? null;
@@ -1101,6 +1231,48 @@ class AudioInputService {
       return Math.max(m1, bandMaxMag(f0 * 2) * 0.7);
     }
     return m1;
+  }
+
+  private hasSpectralPitchSupport(
+    freqDb: Float32Array,
+    sampleRate: number,
+    pitch: string,
+    cfg: MicCalibrationConfig
+  ): boolean {
+    const midi = this.pitchNameToMidi(pitch);
+    if (midi === null) return false;
+    const f0 = 440 * Math.pow(2, (midi - 69) / 12);
+    const binHz = sampleRate / (freqDb.length * 2);
+    const tolRatio = Math.pow(2, 36 / 1200);
+    const maxBin = freqDb.length - 2;
+
+    const bandPeakAndFloor = (hz: number): { peakDb: number; floorDb: number } => {
+      if (hz < 25 || hz > 4200) return { peakDb: -140, floorDb: -140 };
+      const lo = Math.max(2, Math.floor((hz / tolRatio) / binHz));
+      const hi = Math.min(maxBin, Math.ceil((hz * tolRatio) / binHz));
+      let bestDb = -140;
+      for (let i = lo; i <= hi; i++) {
+        if (Number.isFinite(freqDb[i]) && freqDb[i] > bestDb) {
+          bestDb = freqDb[i];
+        }
+      }
+      const winLo = Math.max(2, lo - 12);
+      const winHi = Math.min(maxBin, hi + 12);
+      const vals: number[] = [];
+      for (let i = winLo; i <= winHi; i++) {
+        vals.push(Number.isFinite(freqDb[i]) ? freqDb[i] : -140);
+      }
+      vals.sort((a, b) => a - b);
+      const floorDb = vals.length > 0 ? vals[Math.floor(vals.length * 0.45)] : -140;
+      return { peakDb: bestDb, floorDb };
+    };
+
+    const h1 = bandPeakAndFloor(f0);
+    const h2 = bandPeakAndFloor(f0 * 2);
+    const bestDb = Math.max(h1.peakDb, midi < 48 ? h2.peakDb : -140);
+    const bestSnr = Math.max(h1.peakDb - h1.floorDb, midi < 48 ? h2.peakDb - h2.floorDb : 0);
+    const minReqDb = midi < 48 ? Math.max(-72, cfg.minPeakDb - 4) : cfg.minPeakDb - 2;
+    return bestDb >= minReqDb && bestSnr >= Math.max(9.0, cfg.minSnrDb - 1.5);
   }
 
   /**
@@ -1270,19 +1442,19 @@ class AudioInputService {
       let bestF1Mag = 0;
       let bestF0 = 0;
 
-      for (let midi = 36; midi <= 96; midi++) {
+      for (let midi = 28; midi <= 96; midi++) {
         if (detectedSet.has(midi)) continue;
 
         const f0 = 440 * Math.pow(2, (midi - 69) / 12);
         const p1 = findBestPeak(residual, f0, midi >= 43);
 
-        // Bass mic roll-off compensation: blend default roll-off allowance with learned instrument bass offset
+        // Bass mic roll-off compensation (bassBoostFilter already adds gain below 220Hz before FFT)
         const learnedBassOffset = cfg.learnedProfile?.bassSensitivityOffsetDb ?? 0;
-        const baseBassAllowance = midi < 48 ? 10 : midi <= 55 ? 6 : 0;
+        const baseBassAllowance = midi < 48 ? 4.5 : midi <= 55 ? 2 : 0;
         const bassDbAllowance = midi <= 55
-          ? Math.max(baseBassAllowance, Math.min(18, learnedBassOffset * (midi < 48 ? 1.0 : 0.78)))
+          ? Math.max(baseBassAllowance, Math.min(10, learnedBassOffset * (midi < 48 ? 0.65 : 0.45)))
           : 0;
-        const localMinPeakDb = cfg.minPeakDb - bassDbAllowance;
+        const localMinPeakDb = Math.max(-74, cfg.minPeakDb - bassDbAllowance);
 
         let usedBassHarmonicStack = false;
         if (midi >= 50) {
@@ -1294,10 +1466,14 @@ class AudioInputService {
             const p2 = findBestPeak(residual, f0 * 2, true);
             const p3 = findBestPeak(residual, f0 * 3, true);
             const p4 = findBestPeak(residual, f0 * 4, true);
+            const bestBassPeakDb = Math.max(
+              p2.bin > 0 ? freqDb[p2.bin] : -140,
+              p3.bin > 0 ? freqDb[p3.bin] : -140
+            );
             const hasStack =
-              p1.snr >= 3.5 &&
-              p2.bin > 0 && freqDb[p2.bin] >= cfg.minPeakDb - 2 &&
-              p2.snr >= cfg.minSnrDb + 1.0 &&
+              p1.snr >= 3.0 &&
+              bestBassPeakDb >= localMinPeakDb &&
+              p2.snr >= Math.max(8.0, cfg.minSnrDb - 1.5) &&
               p3.snr >= cfg.minSnrDb &&
               p3.mag >= p2.mag * 0.16 &&
               p4.snr >= Math.max(6.0, cfg.minSnrDb - 3.0);
@@ -1305,21 +1481,26 @@ class AudioInputService {
             usedBassHarmonicStack = true;
           }
         } else {
-          // Deep bass C2..F#2 (65..92 Hz): mics often attenuate <100 Hz heavily, rely on H2+H3+H4 odd/even signature
+          // Deep bass E1..F#2 (41..92 Hz): mics often attenuate <120 Hz heavily, rely on H2+H3+H4+H5 signature
           const p2 = findBestPeak(residual, f0 * 2, true);
           const p3 = findBestPeak(residual, f0 * 3, true);
           const p4 = findBestPeak(residual, f0 * 4, true);
+          const p5 = findBestPeak(residual, f0 * 5, true);
           const hasSubFundamental =
             p1.mag > 0 &&
             p1.snr >= Math.max(7.0, cfg.minSnrDb - 3.0) &&
             p1.bin > 0 &&
             freqDb[p1.bin] >= localMinPeakDb;
+          const bestBassPeakDb = Math.max(
+            p2.bin > 0 ? freqDb[p2.bin] : -140,
+            p3.bin > 0 ? freqDb[p3.bin] : -140
+          );
           const hasBassStack =
-            p2.bin > 0 && freqDb[p2.bin] >= cfg.minPeakDb - 2 &&
-            p2.snr >= cfg.minSnrDb + 1.0 &&
+            bestBassPeakDb >= localMinPeakDb &&
+            p2.snr >= Math.max(8.0, cfg.minSnrDb - 1.5) &&
             p3.snr >= cfg.minSnrDb &&
             p3.mag >= p2.mag * 0.16 &&
-            (p1.snr >= 2.5 || p4.snr >= Math.max(6.5, cfg.minSnrDb - 2.5));
+            (p1.snr >= 2.5 || p5.snr >= Math.max(5.5, cfg.minSnrDb - 4.0) || (p4.snr >= cfg.minSnrDb && p3.snr >= cfg.minSnrDb + 1.0));
           if (!hasSubFundamental && !hasBassStack) continue;
           if (!hasSubFundamental) usedBassHarmonicStack = true;
         }
@@ -1357,8 +1538,8 @@ class AudioInputService {
           // Allow a very clear tonal fundamental in a chord when overtones are partially masked
           const strongSoloFundamental =
             positiveHarmonics >= 1 &&
-            p1.snr >= cfg.minSnrDb + 5.0 &&
-            p1.mag >= globalMaxExcess * Math.max(0.08, cfg.secondaryVoiceRatio);
+            p1.snr >= cfg.minSnrDb + 6.5 &&
+            p1.mag >= globalMaxExcess * Math.max(0.14, cfg.secondaryVoiceRatio);
           if (!strongSoloFundamental) continue;
         }
         if (minHarmonicsNeeded === 1 && p1.snr < cfg.minSnrDb + 3.0) continue;
@@ -1572,8 +1753,8 @@ class AudioInputService {
     };
     const adjustmentsSummary: string[] = [];
     const safeMinFloorDb = prevCfg.lastNoiseCalibrationDb !== null
-      ? Math.max(-83, Math.round(prevCfg.lastNoiseCalibrationDb + 2.5))
-      : -83;
+      ? Math.max(-74, Math.round(prevCfg.lastNoiseCalibrationDb + 4.5))
+      : -74;
 
     // 1. Single-note calibration: measure true instrument harmonic curve & bass vs mid sensitivity
     if (measuredRaw.length === 1) {
@@ -1684,11 +1865,11 @@ class AudioInputService {
     if (missingAfter.length > 0) {
       const relaxedCfg: MicCalibrationConfig = {
         ...nextCfg,
-        secondaryVoiceRatio: clamp(Math.min(nextCfg.secondaryVoiceRatio, 0.04), 0.03, 0.25),
-        minSnrDb: clamp(Math.min(nextCfg.minSnrDb, 8.5), 7.5, 18.0),
-        minPeakDb: clamp(Math.min(nextCfg.minPeakDb, safeMinFloorDb), -83, -42),
+        secondaryVoiceRatio: clamp(Math.min(nextCfg.secondaryVoiceRatio, 0.06), 0.05, 0.25),
+        minSnrDb: clamp(Math.min(nextCfg.minSnrDb, 9.5), 9.0, 18.0),
+        minPeakDb: clamp(Math.min(nextCfg.minPeakDb, safeMinFloorDb), -74, -42),
         octaveSuppression: measuredRaw.some(m => cleanExpected.some(other => (this.pitchNameToMidi(other) ?? 0) === m.midi - 12))
-          ? Math.min(nextCfg.octaveSuppression, 0.15)
+          ? Math.min(nextCfg.octaveSuppression, 0.18)
           : nextCfg.octaveSuppression
       };
       const relaxedDetected = this.detectPolyphonicPitches(sample.avgFreqDb, sample.sampleRate, relaxedCfg);
@@ -1727,6 +1908,230 @@ class AudioInputService {
       adjustmentsSummary,
       config: savedCfg
     };
+  }
+
+  /**
+   * Learns a custom acoustic fingerprint from a user-played piano sample and binds it
+   * directly to `targetPitch` (e.g. A1, C2, F2), enabling reliable detection of deep bass or idiosyncratic keys.
+   */
+  public learnSoundBindingFromSample(
+    targetPitch: string,
+    sample: CapturedSpectrumSample
+  ): { binding: CustomSoundBinding; config: MicCalibrationConfig } | null {
+    if (this.pitchNameToMidi(targetPitch) === null) return null;
+
+    const freqDb = sample.avgFreqDb;
+    const binCount = freqDb.length;
+    const fftSize = binCount * 2;
+    const binHz = sample.sampleRate / fftSize;
+    const maxBin = Math.min(binCount - 3, Math.ceil(3600 / binHz));
+    if (maxBin < 30) return null;
+
+    const noiseFloor = new Float32Array(binCount);
+    const scratch: number[] = [];
+    let b = 2;
+    while (b <= maxBin) {
+      const end = Math.min(maxBin + 1, b + 24);
+      scratch.length = 0;
+      for (let i = b; i < end; i++) {
+        scratch.push(Number.isFinite(freqDb[i]) ? freqDb[i] : -140);
+      }
+      scratch.sort((x, y) => x - y);
+      const val = scratch[Math.min(scratch.length - 1, Math.floor(scratch.length * 0.45))];
+      for (let i = b; i < end; i++) noiseFloor[i] = val;
+      b = end;
+    }
+
+    const candidates: Array<{ freqHz: number; mag: number; snr: number; db: number }> = [];
+    for (let i = 2; i <= maxBin; i++) {
+      const db = Number.isFinite(freqDb[i]) ? freqDb[i] : -140;
+      const prevDb = Number.isFinite(freqDb[i - 1]) ? freqDb[i - 1] : -140;
+      const nextDb = Number.isFinite(freqDb[i + 1]) ? freqDb[i + 1] : -140;
+      if (db < prevDb || db < nextDb) continue;
+      const snr = db - noiseFloor[i];
+      if (snr >= 5.0 && db >= -88) {
+        const excess = Math.pow(10, db / 20) - Math.pow(10, (noiseFloor[i] + 3.0) / 20);
+        if (excess > 0) {
+          candidates.push({ freqHz: i * binHz, mag: excess, snr, db });
+        }
+      }
+    }
+
+    // Fallback if signal was very faint
+    if (candidates.length === 0) {
+      for (let i = 2; i <= maxBin; i++) {
+        const db = Number.isFinite(freqDb[i]) ? freqDb[i] : -140;
+        const prevDb = Number.isFinite(freqDb[i - 1]) ? freqDb[i - 1] : -140;
+        const nextDb = Number.isFinite(freqDb[i + 1]) ? freqDb[i + 1] : -140;
+        if (db < prevDb || db < nextDb || db < -92) continue;
+        candidates.push({ freqHz: i * binHz, mag: Math.pow(10, db / 20), snr: db - noiseFloor[i], db });
+      }
+    }
+
+    candidates.sort((a, c) => c.mag - a.mag);
+
+    const mergedPeaks: Array<{ freqHz: number; mag: number }> = [];
+    const mergeRatio = Math.pow(2, 28 / 1200);
+    for (const cand of candidates) {
+      const tooClose = mergedPeaks.some(
+        p => cand.freqHz >= p.freqHz / mergeRatio && cand.freqHz <= p.freqHz * mergeRatio
+      );
+      if (tooClose) continue;
+      mergedPeaks.push({ freqHz: cand.freqHz, mag: cand.mag });
+      if (mergedPeaks.length >= 10) break;
+    }
+
+    if (mergedPeaks.length === 0) return null;
+
+    const norm = Math.sqrt(mergedPeaks.reduce((sum, p) => sum + p.mag * p.mag, 0));
+    const peaks: SpectralPeakFeature[] = mergedPeaks.map(p => ({
+      freqHz: Math.round(p.freqHz * 100) / 100,
+      relWeight: p.mag / Math.max(1e-9, norm)
+    }));
+
+    const detectedList = this.detectPolyphonicPitches(sample.avgFreqDb, sample.sampleRate);
+    const detectedRawPitch = detectedList[0] ?? null;
+
+    const binding: CustomSoundBinding = {
+      id: `${targetPitch}_${Date.now()}`,
+      targetPitch,
+      detectedRawPitch,
+      peaks,
+      rms: Math.round(clamp(sample.avgRms, 0.0012, 0.2) * 10000) / 10000,
+      peakDb: Math.round(clamp(sample.peakDb, -90, -10) * 10) / 10,
+      createdAt: new Date().toISOString()
+    };
+
+    const prevBindings = this.calibration.soundBindings || [];
+    const nextBindings = [
+      ...prevBindings.filter(item => item.targetPitch !== targetPitch),
+      binding
+    ];
+    const config = this.setMicCalibration({ soundBindings: nextBindings });
+    return { binding, config };
+  }
+
+  private matchCustomSoundBinding(
+    freqDb: Float32Array,
+    sampleRate: number,
+    rms: number,
+    framePeakDb: number,
+    cfg: MicCalibrationConfig
+  ): { pitch: string; cosineSim: number } | null {
+    const bindings = cfg.soundBindings;
+    if (!bindings || bindings.length === 0) return null;
+
+    const binCount = freqDb.length;
+    const fftSize = binCount * 2;
+    const binHz = sampleRate / fftSize;
+    const maxBin = Math.min(binCount - 3, Math.ceil(3600 / binHz));
+    if (maxBin < 30) return null;
+
+    if (!this.noiseFloorBuffer || this.noiseFloorBuffer.length !== binCount) {
+      this.noiseFloorBuffer = new Float32Array(binCount);
+    }
+    const noiseFloor = this.noiseFloorBuffer;
+    const scratch: number[] = [];
+    let b = 2;
+    while (b <= maxBin) {
+      const end = Math.min(maxBin + 1, b + 24);
+      scratch.length = 0;
+      for (let i = b; i < end; i++) {
+        scratch.push(Number.isFinite(freqDb[i]) ? freqDb[i] : -140);
+      }
+      scratch.sort((x, y) => x - y);
+      const val = scratch[Math.min(scratch.length - 1, Math.floor(scratch.length * 0.45))];
+      for (let i = b; i < end; i++) noiseFloor[i] = val;
+      b = end;
+    }
+
+    // Pre-collect live local tonal peaks once for fast denominator energy check across bindings
+    const liveLocalPeaks: Array<{ bin: number; freqHz: number; mag: number; snr: number }> = [];
+    for (let i = 2; i <= maxBin; i++) {
+      const db = Number.isFinite(freqDb[i]) ? freqDb[i] : -140;
+      const prevDb = Number.isFinite(freqDb[i - 1]) ? freqDb[i - 1] : -140;
+      const nextDb = Number.isFinite(freqDb[i + 1]) ? freqDb[i + 1] : -140;
+      if (db < prevDb || db < nextDb) continue;
+      const snr = db - noiseFloor[i];
+      if (snr >= 5.5 && db >= -82) {
+        const mag = Math.pow(10, db / 20) - Math.pow(10, (noiseFloor[i] + 3.0) / 20);
+        if (mag > 0) {
+          liveLocalPeaks.push({ bin: i, freqHz: i * binHz, mag, snr });
+        }
+      }
+    }
+
+    if (liveLocalPeaks.length === 0) return null;
+
+    const tolRatio = Math.pow(2, 40 / 1200);
+    let bestPitch: string | null = null;
+    let bestSim = 0;
+
+    for (const binding of bindings) {
+      const minReqRms = Math.max(
+        cfg.lastNoiseCalibrationRms !== null ? cfg.lastNoiseCalibrationRms * 1.25 : 0.0020,
+        Math.min(cfg.noiseGateRms * 0.70, binding.rms * 0.45)
+      );
+      const minReqDb = Math.max(
+        cfg.lastNoiseCalibrationDb !== null ? cfg.lastNoiseCalibrationDb + 3.0 : -76,
+        Math.min(cfg.minPeakDb - 2, binding.peakDb - 10)
+      );
+      if (rms < minReqRms || framePeakDb < minReqDb) continue;
+
+      let dot = 0;
+      let matchedCount = 0;
+      let bestMatchedSnr = 0;
+      const matchedLiveIndices = new Set<number>();
+
+      for (const pk of binding.peaks) {
+        const loHz = pk.freqHz / tolRatio;
+        const hiHz = pk.freqHz * tolRatio;
+        let peakMag = 0;
+        let peakSnr = 0;
+        let peakIdx = -1;
+
+        for (let idx = 0; idx < liveLocalPeaks.length; idx++) {
+          const lp = liveLocalPeaks[idx];
+          if (lp.freqHz >= loHz && lp.freqHz <= hiHz && lp.mag > peakMag) {
+            peakMag = lp.mag;
+            peakSnr = lp.snr;
+            peakIdx = idx;
+          }
+        }
+
+        if (peakIdx !== -1) {
+          matchedLiveIndices.add(peakIdx);
+          dot += peakMag * pk.relWeight;
+          if (peakSnr >= 7.0) {
+            matchedCount++;
+          }
+          if (peakSnr > bestMatchedSnr) {
+            bestMatchedSnr = peakSnr;
+          }
+        }
+      }
+
+      const minNeeded = binding.peaks.length >= 3 ? 2 : 1;
+      if (matchedCount < minNeeded || bestMatchedSnr < 8.5) continue;
+
+      let totalLiveNormSq = 0;
+      for (let idx = 0; idx < liveLocalPeaks.length; idx++) {
+        const lp = liveLocalPeaks[idx];
+        if (matchedLiveIndices.has(idx) || lp.snr >= 6.5) {
+          totalLiveNormSq += lp.mag * lp.mag;
+        }
+      }
+
+      if (totalLiveNormSq <= 0) continue;
+      const cosineSim = dot / Math.sqrt(totalLiveNormSq);
+
+      if (cosineSim >= 0.72 && cosineSim > bestSim) {
+        bestSim = cosineSim;
+        bestPitch = binding.targetPitch;
+      }
+    }
+
+    return bestPitch ? { pitch: bestPitch, cosineSim: bestSim } : null;
   }
 
   /**
@@ -1781,7 +2186,7 @@ class AudioInputService {
     }
 
     // Reject unvoiced/silent/excessively noisy frames
-    if (localMinima.length === 0 || globalMinVal > 0.45) {
+    if (localMinima.length === 0 || globalMinVal > 0.24) {
       return -1;
     }
 
