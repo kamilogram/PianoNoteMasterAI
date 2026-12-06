@@ -28,6 +28,7 @@ interface StaffProps {
   isDarkMode?: boolean;
   isListeningMode?: boolean;
   maxNotes?: number;
+  expandToFill?: boolean;
   children?: React.ReactNode;
 }
 
@@ -231,6 +232,7 @@ export const Staff: React.FC<StaffProps> = React.memo(({
   isDarkMode = false,
   isListeningMode = false,
   maxNotes,
+  expandToFill = false,
   children,
 }) => {
   const bgCanvasRef = useRef<HTMLCanvasElement>(null);
@@ -794,14 +796,14 @@ export const Staff: React.FC<StaffProps> = React.memo(({
         ref={bgCanvasRef}
         width={1000}
         height={canvasHeight}
-        className="absolute inset-0 w-full h-full max-w-[1000px] max-h-[690px] m-auto object-contain pointer-events-none"
+        className={`absolute inset-0 w-full h-full ${expandToFill ? '' : 'max-w-[1000px] max-h-[690px]'} m-auto object-contain pointer-events-none`}
       />
       {children}
       <canvas
         ref={fgCanvasRef}
         width={1000}
         height={canvasHeight}
-        className="absolute inset-0 w-full h-full max-w-[1000px] max-h-[690px] m-auto object-contain pointer-events-none z-10"
+        className={`absolute inset-0 w-full h-full ${expandToFill ? '' : 'max-w-[1000px] max-h-[690px]'} m-auto object-contain pointer-events-none z-10`}
       />
     </div>
   );

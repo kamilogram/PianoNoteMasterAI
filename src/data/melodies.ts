@@ -2442,4 +2442,1674 @@ export const MELODIES: MelodyDefinition[] = [
       ),
     ],
   },
+  {
+    id: 'poranek-na-lace',
+    title: 'Poranek na Łące',
+    subtitle: 'Kompozycja własna • Całe nuty w basie, półnuty i pary ósemek w C-dur',
+    difficulty: 'Łatwa',
+    keySignature: 'C Major',
+    timeSignature: { numerator: 4, denominator: 4 },
+    bpm: 80,
+    maxNotesPerBeat: 2,
+    usesAccidentals: false,
+    measures: [
+      composeMeasure(
+        [mn(0, 'E4', 'quarter'), mn(1, 'G4', 'quarter'), mn(2, 'A4', 'eighth'), mn(2.5, 'G4', 'eighth'), mn(3, 'E4', 'quarter')],
+        [mn(0, 'C3', 'whole')]
+      ),
+      composeMeasure(
+        [mn(0, 'F4', 'half'), mn(2, 'D4', 'quarter'), mn(3, 'G4', 'quarter')],
+        [mn(0, 'F3', 'half'), mn(2, 'G2', 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'E4', 'eighth'), mn(0.5, 'F4', 'eighth'), mn(1, 'G4', 'quarter'), mn(2, 'C5', 'half')],
+        [mn(0, 'C3', 'whole')]
+      ),
+      composeMeasure(
+        [mn(0, 'B4', 'half'), mn(2, 'G4', 'quarter')],
+        [mn(0, 'G2', 'half'), mn(2, 'G3', 'quarter')],
+        [mr(3, 'quarter')],
+        [mr(3, 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'A4', 'quarter'), mn(1, 'G4', 'eighth'), mn(1.5, 'F4', 'eighth'), mn(2, 'E4', 'half')],
+        [mn(0, 'F3', 'half'), mn(2, 'C3', 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'D4', 'quarter'), mn(1, 'E4', 'quarter'), mn(2, 'F4', 'quarter'), mn(3, 'D4', 'quarter')],
+        [mn(0, 'D3', 'half'), mn(2, 'G2', 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'E4', 'half'), mn(2, 'F4', 'eighth'), mn(2.5, 'E4', 'eighth'), mn(3, 'D4', 'quarter')],
+        [mn(0, 'C3', 'half'), mn(2, 'G2', 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'C4', 'whole')],
+        [mn(0, 'C3', 'whole')]
+      ),
+    ],
+  },
+  {
+    id: 'walc-motyla',
+    title: 'Walc Motyla',
+    subtitle: 'Kompozycja własna • Lekki walc 3/4 z półnutami z kropką i ósemkami w G-dur',
+    difficulty: 'Łatwa',
+    keySignature: 'G Major',
+    timeSignature: { numerator: 3, denominator: 4 },
+    bpm: 96,
+    maxNotesPerBeat: 3,
+    usesAccidentals: false,
+    measures: [
+      composeMeasure(
+        [mn(0, 'B4', 'half'), mn(2, 'D5', 'quarter')],
+        [mn(0, 'G2', 'quarter'), mn(1, ['B3', 'D4'], 'quarter'), mn(2, ['B3', 'D4'], 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'C5', 'eighth'), mn(0.5, 'B4', 'eighth'), mn(1, 'A4', 'half')],
+        [mn(0, 'D3', 'quarter'), mn(1, ['A3', 'C4'], 'quarter'), mn(2, ['A3', 'C4'], 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'A4', 'half'), mn(2, 'B4', 'quarter')],
+        [mn(0, 'D3', 'quarter'), mn(1, ['F#3', 'C4'], 'quarter'), mn(2, ['F#3', 'C4'], 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'G4', 'half', true)],
+        [mn(0, 'G2', 'quarter'), mn(1, ['B3', 'D4'], 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'D5', 'quarter'), mn(1, 'E5', 'eighth'), mn(1.5, 'D5', 'eighth'), mn(2, 'B4', 'quarter')],
+        [mn(0, 'G2', 'quarter'), mn(1, ['B3', 'D4'], 'quarter'), mn(2, ['B3', 'D4'], 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'C5', 'half'), mn(2, 'A4', 'quarter')],
+        [mn(0, 'C3', 'quarter'), mn(1, ['E3', 'G3'], 'quarter'), mn(2, ['E3', 'G3'], 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'B4', 'eighth'), mn(0.5, 'A4', 'eighth'), mn(1, 'G4', 'quarter'), mn(2, 'F#4', 'quarter')],
+        [mn(0, 'D3', 'quarter'), mn(1, 'A3', 'quarter'), mn(2, 'D3', 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'G4', 'half', true)],
+        [mn(0, ['G2', 'D3'], 'half', true)]
+      ),
+    ],
+  },
+  {
+    id: 'pochod-mrowek',
+    title: 'Pochód Mrówek',
+    subtitle: 'Kompozycja własna • Żwawe metrum 2/4 z ósemkami i pauzami w F-dur',
+    difficulty: 'Łatwa',
+    keySignature: 'F Major',
+    timeSignature: { numerator: 2, denominator: 4 },
+    bpm: 92,
+    maxNotesPerBeat: 3,
+    usesAccidentals: false,
+    measures: [
+      composeMeasure(
+        [mn(0, 'F4', 'eighth'), mn(0.5, 'G4', 'eighth'), mn(1, 'A4', 'quarter')],
+        [mn(0, 'F2', 'quarter'), mn(1, 'C3', 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'Bb4', 'eighth'), mn(0.5, 'A4', 'eighth'), mn(1, 'G4', 'quarter')],
+        [mn(0, 'G2', 'quarter'), mn(1, 'C3', 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'A4', 'eighth'), mn(0.5, 'G4', 'eighth'), mn(1, 'F4', 'eighth'), mn(1.5, 'E4', 'eighth')],
+        [mn(0, 'F2', 'quarter'), mn(1, 'C3', 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'F4', 'quarter')],
+        [mn(0, 'F2', 'quarter'), mn(1, 'C3', 'quarter')],
+        [mr(1, 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'C5', 'quarter'), mn(1, 'A4', 'eighth'), mn(1.5, 'F4', 'eighth')],
+        [mn(0, 'F2', 'quarter'), mn(1, 'A2', 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'G4', 'eighth'), mn(0.5, 'A4', 'eighth'), mn(1, 'Bb4', 'quarter')],
+        [mn(0, 'Bb2', 'quarter'), mn(1, 'G2', 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'C5', 'eighth'), mn(0.5, 'Bb4', 'eighth'), mn(1, 'A4', 'eighth'), mn(1.5, 'G4', 'eighth')],
+        [mn(0, 'C3', 'quarter'), mn(1, 'C2', 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'F4', 'half')],
+        [mn(0, ['F2', 'C3'], 'half')]
+      ),
+    ],
+  },
+  {
+    id: 'drzemka-kociaka',
+    title: 'Drzemka Kociaka',
+    subtitle: 'Kompozycja własna • Dialog obu rąk, pauzy i półnuty w nastroju a-moll',
+    difficulty: 'Łatwa',
+    keySignature: 'C Major',
+    timeSignature: { numerator: 3, denominator: 4 },
+    bpm: 78,
+    maxNotesPerBeat: 3,
+    usesAccidentals: false,
+    measures: [
+      composeMeasure(
+        [mn(0, 'A4', 'quarter'), mn(1, 'C5', 'half')],
+        [mn(0, 'A2', 'half', true)]
+      ),
+      composeMeasure(
+        [mn(0, 'B4', 'eighth'), mn(0.5, 'A4', 'eighth'), mn(1, 'G4', 'half')],
+        [mn(0, 'G2', 'half')],
+        [],
+        [mr(2, 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'F4', 'quarter'), mn(1, 'E4', 'quarter')],
+        [mn(0, 'F2', 'half'), mn(2, 'C3', 'quarter')],
+        [mr(2, 'quarter')]
+      ),
+      composeMeasure(
+        [mn(1, 'E4', 'quarter'), mn(2, 'G4', 'quarter')],
+        [mn(0, 'E2', 'half', true)],
+        [mr(0, 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'A4', 'half'), mn(2, 'E4', 'quarter')],
+        [mn(0, 'A2', 'quarter'), mn(1, 'E3', 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'F4', 'eighth'), mn(0.5, 'G4', 'eighth'), mn(1, 'A4', 'half')],
+        [mn(0, 'D3', 'half'), mn(2, 'F3', 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'G4', 'quarter'), mn(1, 'E4', 'quarter'), mn(2, 'D4', 'quarter')],
+        [mn(0, 'E3', 'half'), mn(2, 'G2', 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'A4', 'half', true)],
+        [mn(0, ['A2', 'E3'], 'half', true)]
+      ),
+    ],
+  },
+  {
+    id: 'dzwony-opactwa',
+    title: 'Dzwony Opactwa',
+    subtitle: 'Kompozycja własna • Uroczyste całe nuty, kwinty w basie i półnuty w D-dur',
+    difficulty: 'Łatwa',
+    keySignature: 'D Major',
+    timeSignature: { numerator: 4, denominator: 4 },
+    bpm: 76,
+    maxNotesPerBeat: 3,
+    usesAccidentals: false,
+    measures: [
+      composeMeasure(
+        [mn(0, 'F#4', 'half'), mn(2, 'A4', 'half')],
+        [mn(0, ['D3', 'A3'], 'whole')]
+      ),
+      composeMeasure(
+        [mn(0, 'G4', 'quarter'), mn(1, 'F#4', 'quarter'), mn(2, 'E4', 'half')],
+        [mn(0, ['G2', 'D3'], 'half'), mn(2, ['A2', 'E3'], 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'D4', 'half'), mn(2, 'F#4', 'quarter'), mn(3, 'A4', 'quarter')],
+        [mn(0, ['D3', 'A3'], 'whole')]
+      ),
+      composeMeasure(
+        [mn(0, 'B4', 'half', true)],
+        [mn(0, ['G2', 'D3'], 'half', true)],
+        [mr(3, 'quarter')],
+        [mr(3, 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'A4', 'quarter'), mn(1, 'G4', 'quarter'), mn(2, 'F#4', 'half')],
+        [mn(0, ['F#2', 'D3'], 'half'), mn(2, ['D3', 'A3'], 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'E4', 'half'), mn(2, 'G4', 'quarter'), mn(3, 'F#4', 'quarter')],
+        [mn(0, ['A2', 'E3'], 'whole')]
+      ),
+      composeMeasure(
+        [mn(0, 'E4', 'quarter'), mn(1, 'F#4', 'quarter'), mn(2, 'E4', 'half')],
+        [mn(0, ['G2', 'B2'], 'half'), mn(2, ['A2', 'E3'], 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'D4', 'whole')],
+        [mn(0, ['D2', 'A2'], 'whole')]
+      ),
+    ],
+  },
+  {
+    id: 'szklany-strumyk',
+    title: 'Szklany Strumyk',
+    subtitle: 'Kompozycja własna • Płynne ósemkowe fale i półnutowe zatrzymania w G-dur',
+    difficulty: 'Łatwa',
+    keySignature: 'G Major',
+    timeSignature: { numerator: 4, denominator: 4 },
+    bpm: 88,
+    maxNotesPerBeat: 3,
+    usesAccidentals: false,
+    measures: [
+      composeMeasure(
+        [mn(0, 'G4', 'eighth'), mn(0.5, 'A4', 'eighth'), mn(1, 'B4', 'eighth'), mn(1.5, 'C5', 'eighth'), mn(2, 'D5', 'half')],
+        [mn(0, 'G2', 'half'), mn(2, 'D3', 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'C5', 'eighth'), mn(0.5, 'B4', 'eighth'), mn(1, 'A4', 'eighth'), mn(1.5, 'G4', 'eighth'), mn(2, 'F#4', 'half')],
+        [mn(0, 'C3', 'half'), mn(2, 'D3', 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'G4', 'quarter'), mn(1, 'B4', 'quarter'), mn(2, 'D5', 'eighth'), mn(2.5, 'E5', 'eighth'), mn(3, 'D5', 'quarter')],
+        [mn(0, 'G2', 'whole')]
+      ),
+      composeMeasure(
+        [mn(0, 'B4', 'half'), mn(2, 'A4', 'half')],
+        [mn(0, 'E3', 'half'), mn(2, 'D3', 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'G4', 'eighth'), mn(0.5, 'A4', 'eighth'), mn(1, 'B4', 'quarter'), mn(2, 'C5', 'eighth'), mn(2.5, 'D5', 'eighth'), mn(3, 'E5', 'quarter')],
+        [mn(0, 'G2', 'half'), mn(2, 'C3', 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'D5', 'half'), mn(2, 'C5', 'eighth'), mn(2.5, 'B4', 'eighth'), mn(3, 'A4', 'quarter')],
+        [mn(0, 'G3', 'half'), mn(2, 'D3', 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'B4', 'quarter'), mn(1, 'G4', 'quarter'), mn(2, 'A4', 'half')],
+        [mn(0, 'E3', 'half'), mn(2, 'D3', 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'G4', 'whole')],
+        [mn(0, ['G2', 'D3'], 'whole')]
+      ),
+    ],
+  },
+  {
+    id: 'taniec-pajaca',
+    title: 'Taniec Pajaca',
+    subtitle: 'Kompozycja własna • Wesołe skoki 2/4 i czytanie B♭ oraz E♭',
+    difficulty: 'Łatwa',
+    keySignature: 'Bb Major',
+    timeSignature: { numerator: 2, denominator: 4 },
+    bpm: 98,
+    maxNotesPerBeat: 3,
+    usesAccidentals: false,
+    measures: [
+      composeMeasure(
+        [mn(0, 'Bb4', 'quarter'), mn(1, 'D5', 'eighth'), mn(1.5, 'F5', 'eighth')],
+        [mn(0, 'Bb2', 'quarter'), mn(1, 'F3', 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'Eb5', 'eighth'), mn(0.5, 'D5', 'eighth'), mn(1, 'C5', 'quarter')],
+        [mn(0, 'Eb3', 'quarter'), mn(1, 'F3', 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'D5', 'eighth'), mn(0.5, 'C5', 'eighth'), mn(1, 'Bb4', 'quarter')],
+        [mn(0, 'G2', 'quarter'), mn(1, 'D3', 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'C5', 'quarter')],
+        [mn(0, 'F2', 'quarter'), mn(1, 'C3', 'quarter')],
+        [mr(1, 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'F4', 'eighth'), mn(0.5, 'G4', 'eighth'), mn(1, 'A4', 'quarter')],
+        [mn(0, 'F2', 'quarter'), mn(1, 'C3', 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'Bb4', 'eighth'), mn(0.5, 'C5', 'eighth'), mn(1, 'D5', 'quarter')],
+        [mn(0, 'G2', 'quarter'), mn(1, 'Bb2', 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'Eb5', 'eighth'), mn(0.5, 'C5', 'eighth'), mn(1, 'A4', 'quarter')],
+        [mn(0, 'C3', 'quarter'), mn(1, 'F2', 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'Bb4', 'half')],
+        [mn(0, ['Bb2', 'F3'], 'half')]
+      ),
+    ],
+  },
+  {
+    id: 'pastoralny-flet',
+    title: 'Pastoralny Flet',
+    subtitle: 'Kompozycja własna • Łagodne 6/8 z ćwierćnutami z kropką w F-dur',
+    difficulty: 'Łatwa',
+    keySignature: 'F Major',
+    timeSignature: { numerator: 6, denominator: 8 },
+    bpm: 82,
+    maxNotesPerBeat: 3,
+    usesAccidentals: false,
+    measures: [
+      composeMeasure(
+        [mn(0, 'A4', 'quarter', true), mn(1.5, 'G4', 'quarter'), mn(2.5, 'A4', 'eighth')],
+        [mn(0, 'F2', 'quarter', true), mn(1.5, 'C3', 'quarter', true)]
+      ),
+      composeMeasure(
+        [mn(0, 'Bb4', 'quarter'), mn(1, 'A4', 'eighth'), mn(1.5, 'G4', 'quarter', true)],
+        [mn(0, 'G2', 'quarter', true), mn(1.5, 'C3', 'quarter', true)]
+      ),
+      composeMeasure(
+        [mn(0, 'F4', 'eighth'), mn(0.5, 'G4', 'eighth'), mn(1, 'A4', 'eighth'), mn(1.5, 'C5', 'quarter', true)],
+        [mn(0, 'F2', 'quarter', true), mn(1.5, 'A2', 'quarter', true)]
+      ),
+      composeMeasure(
+        [mn(0, 'G4', 'half', true)],
+        [mn(0, 'C3', 'quarter', true), mn(1.5, 'C2', 'quarter', true)]
+      ),
+      composeMeasure(
+        [mn(0, 'C5', 'quarter', true), mn(1.5, 'D5', 'eighth'), mn(2, 'C5', 'eighth'), mn(2.5, 'Bb4', 'eighth')],
+        [mn(0, 'F2', 'quarter', true), mn(1.5, 'Bb2', 'quarter', true)]
+      ),
+      composeMeasure(
+        [mn(0, 'A4', 'quarter'), mn(1, 'F4', 'eighth'), mn(1.5, 'G4', 'quarter', true)],
+        [mn(0, 'C3', 'quarter', true), mn(1.5, 'G2', 'quarter', true)]
+      ),
+      composeMeasure(
+        [mn(0, 'A4', 'eighth'), mn(0.5, 'Bb4', 'eighth'), mn(1, 'A4', 'eighth'), mn(1.5, 'G4', 'quarter'), mn(2.5, 'E4', 'eighth')],
+        [mn(0, 'F2', 'quarter', true), mn(1.5, 'C3', 'quarter', true)]
+      ),
+      composeMeasure(
+        [mn(0, 'F4', 'half', true)],
+        [mn(0, ['F2', 'C3'], 'half', true)]
+      ),
+    ],
+  },
+  {
+    id: 'jesienny-lisc',
+    title: 'Jesienny Liść',
+    subtitle: 'Kompozycja własna • Spokojny walc z rytmem punktowanym (ćwierćnuta z kropką i ósemka)',
+    difficulty: 'Łatwa',
+    keySignature: 'D Major',
+    timeSignature: { numerator: 3, denominator: 4 },
+    bpm: 80,
+    maxNotesPerBeat: 3,
+    usesAccidentals: false,
+    measures: [
+      composeMeasure(
+        [mn(0, 'B4', 'quarter', true), mn(1.5, 'C#5', 'eighth'), mn(2, 'D5', 'quarter')],
+        [mn(0, 'B2', 'half', true)]
+      ),
+      composeMeasure(
+        [mn(0, 'C#5', 'half'), mn(2, 'A4', 'quarter')],
+        [mn(0, 'F#2', 'half'), mn(2, 'C#3', 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'G4', 'quarter', true), mn(1.5, 'A4', 'eighth'), mn(2, 'B4', 'quarter')],
+        [mn(0, 'G2', 'half', true)]
+      ),
+      composeMeasure(
+        [mn(0, 'F#4', 'half', true)],
+        [mn(0, 'D3', 'half')],
+        [],
+        [mr(2, 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'E4', 'quarter'), mn(1, 'F#4', 'quarter'), mn(2, 'G4', 'quarter')],
+        [mn(0, 'E2', 'half', true)]
+      ),
+      composeMeasure(
+        [mn(0, 'F#4', 'quarter', true), mn(1.5, 'E4', 'eighth'), mn(2, 'D4', 'quarter')],
+        [mn(0, 'D3', 'half'), mn(2, 'B2', 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'E4', 'half'), mn(2, 'C#4', 'quarter')],
+        [mn(0, 'G2', 'half'), mn(2, 'A2', 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'B4', 'half', true)],
+        [mn(0, ['B2', 'F#3'], 'half', true)]
+      ),
+    ],
+  },
+  {
+    id: 'harmonia-o-swicie',
+    title: 'Harmonia o Świcie',
+    subtitle: 'Kompozycja własna • Spokojny chorał z półnutami z kropką i pauzami w C-dur',
+    difficulty: 'Łatwa',
+    keySignature: 'C Major',
+    timeSignature: { numerator: 4, denominator: 4 },
+    bpm: 74,
+    maxNotesPerBeat: 3,
+    usesAccidentals: false,
+    measures: [
+      composeMeasure(
+        [mn(0, ['E4', 'G4'], 'half'), mn(2, ['F4', 'A4'], 'half')],
+        [mn(0, 'C3', 'half'), mn(2, 'F3', 'half')]
+      ),
+      composeMeasure(
+        [mn(0, ['E4', 'G4'], 'half', true)],
+        [mn(0, 'C3', 'half')],
+        [mr(3, 'quarter')],
+        [mr(2, 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'D4', 'quarter'), mn(1, 'E4', 'quarter'), mn(2, 'F4', 'half')],
+        [mn(0, 'G2', 'half'), mn(2, 'D3', 'half')]
+      ),
+      composeMeasure(
+        [mn(0, ['C4', 'E4'], 'half')],
+        [mn(0, 'C3', 'half')],
+        [mr(2, 'half')],
+        [mr(2, 'half')]
+      ),
+      composeMeasure(
+        [mn(0, ['G4', 'B4'], 'half'), mn(2, ['A4', 'C5'], 'half')],
+        [mn(0, 'G3', 'half'), mn(2, 'A3', 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'B4', 'quarter'), mn(1, 'A4', 'quarter'), mn(2, 'G4', 'half')],
+        [mn(0, 'F3', 'half'), mn(2, 'E3', 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'F4', 'half'), mn(2, 'D4', 'quarter'), mn(3, 'E4', 'quarter')],
+        [mn(0, 'D3', 'half'), mn(2, 'G2', 'half')]
+      ),
+      composeMeasure(
+        [mn(0, ['C4', 'E4'], 'whole')],
+        [mn(0, 'C3', 'whole')]
+      ),
+    ],
+  },
+  {
+    id: 'skoki-zrebaka',
+    title: 'Skoki Źrebaka',
+    subtitle: 'Kompozycja własna • Rytmiczny galop 6/8 (ćwierćnuta + ósemka) w G-dur',
+    difficulty: 'Łatwa',
+    keySignature: 'G Major',
+    timeSignature: { numerator: 6, denominator: 8 },
+    bpm: 94,
+    maxNotesPerBeat: 3,
+    usesAccidentals: false,
+    measures: [
+      composeMeasure(
+        [mn(0, 'G4', 'quarter'), mn(1, 'A4', 'eighth'), mn(1.5, 'B4', 'quarter'), mn(2.5, 'D5', 'eighth')],
+        [mn(0, 'G2', 'quarter', true), mn(1.5, 'D3', 'quarter', true)]
+      ),
+      composeMeasure(
+        [mn(0, 'C5', 'quarter'), mn(1, 'B4', 'eighth'), mn(1.5, 'A4', 'quarter', true)],
+        [mn(0, 'C3', 'quarter', true), mn(1.5, 'D3', 'quarter', true)]
+      ),
+      composeMeasure(
+        [mn(0, 'B4', 'quarter'), mn(1, 'G4', 'eighth'), mn(1.5, 'A4', 'quarter'), mn(2.5, 'F#4', 'eighth')],
+        [mn(0, 'G2', 'quarter', true), mn(1.5, 'D3', 'quarter', true)]
+      ),
+      composeMeasure(
+        [mn(0, 'G4', 'half', true)],
+        [mn(0, 'G2', 'quarter', true), mn(1.5, 'G3', 'quarter', true)]
+      ),
+      composeMeasure(
+        [mn(0, 'D5', 'eighth'), mn(0.5, 'E5', 'eighth'), mn(1, 'D5', 'eighth'), mn(1.5, 'B4', 'quarter'), mn(2.5, 'G4', 'eighth')],
+        [mn(0, 'G2', 'quarter', true), mn(1.5, 'B2', 'quarter', true)]
+      ),
+      composeMeasure(
+        [mn(0, 'C5', 'eighth'), mn(0.5, 'D5', 'eighth'), mn(1, 'C5', 'eighth'), mn(1.5, 'A4', 'quarter', true)],
+        [mn(0, 'C3', 'quarter', true), mn(1.5, 'D3', 'quarter', true)]
+      ),
+      composeMeasure(
+        [mn(0, 'B4', 'quarter'), mn(1, 'A4', 'eighth'), mn(1.5, 'G4', 'quarter'), mn(2.5, 'F#4', 'eighth')],
+        [mn(0, 'E3', 'quarter', true), mn(1.5, 'D3', 'quarter', true)]
+      ),
+      composeMeasure(
+        [mn(0, 'G4', 'half', true)],
+        [mn(0, ['G2', 'D3'], 'half', true)]
+      ),
+    ],
+  },
+  {
+    id: 'chinskie-latarnie',
+    title: 'Chińskie Latarnie',
+    subtitle: 'Kompozycja własna • Melodia pentatoniczna z otwartymi kwintami i ósemkami',
+    difficulty: 'Łatwa',
+    keySignature: 'F Major',
+    timeSignature: { numerator: 4, denominator: 4 },
+    bpm: 84,
+    maxNotesPerBeat: 3,
+    usesAccidentals: false,
+    measures: [
+      composeMeasure(
+        [mn(0, 'C5', 'quarter'), mn(1, 'D5', 'eighth'), mn(1.5, 'C5', 'eighth'), mn(2, 'A4', 'half')],
+        [mn(0, ['F2', 'C3'], 'whole')]
+      ),
+      composeMeasure(
+        [mn(0, 'G4', 'quarter'), mn(1, 'A4', 'quarter'), mn(2, 'C5', 'half')],
+        [mn(0, ['C3', 'G3'], 'half'), mn(2, ['F2', 'C3'], 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'D5', 'eighth'), mn(0.5, 'C5', 'eighth'), mn(1, 'A4', 'quarter'), mn(2, 'G4', 'half')],
+        [mn(0, ['D3', 'A3'], 'half'), mn(2, ['C3', 'G3'], 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'F4', 'half')],
+        [mn(0, ['F2', 'C3'], 'half')],
+        [mr(2, 'half')],
+        [mr(2, 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'A4', 'quarter'), mn(1, 'C5', 'quarter'), mn(2, 'D5', 'quarter'), mn(3, 'F5', 'quarter')],
+        [mn(0, ['F2', 'C3'], 'whole')]
+      ),
+      composeMeasure(
+        [mn(0, 'D5', 'eighth'), mn(0.5, 'C5', 'eighth'), mn(1, 'A4', 'eighth'), mn(1.5, 'G4', 'eighth'), mn(2, 'A4', 'half')],
+        [mn(0, ['D3', 'A3'], 'half'), mn(2, ['F2', 'C3'], 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'G4', 'half'), mn(2, 'A4', 'eighth'), mn(2.5, 'G4', 'eighth'), mn(3, 'F4', 'quarter')],
+        [mn(0, ['C3', 'G3'], 'whole')]
+      ),
+      composeMeasure(
+        [mn(0, 'F4', 'whole')],
+        [mn(0, ['F2', 'C3'], 'whole')]
+      ),
+    ],
+  },
+  {
+    id: 'mlyn-nad-rzeka',
+    title: 'Młyn nad Rzeką',
+    subtitle: 'Kompozycja własna • Równe ósemki wędrujące między prawą a lewą ręką',
+    difficulty: 'Łatwa',
+    keySignature: 'C Major',
+    timeSignature: { numerator: 2, denominator: 4 },
+    bpm: 88,
+    maxNotesPerBeat: 2,
+    usesAccidentals: false,
+    measures: [
+      composeMeasure(
+        [mn(0, 'C4', 'eighth'), mn(0.5, 'E4', 'eighth'), mn(1, 'G4', 'eighth'), mn(1.5, 'E4', 'eighth')],
+        [mn(0, 'C3', 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'D4', 'eighth'), mn(0.5, 'F4', 'eighth'), mn(1, 'G4', 'eighth'), mn(1.5, 'F4', 'eighth')],
+        [mn(0, 'G2', 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'E4', 'quarter'), mn(1, 'G4', 'quarter')],
+        [mn(0, 'C3', 'eighth'), mn(0.5, 'E3', 'eighth'), mn(1, 'G3', 'eighth'), mn(1.5, 'E3', 'eighth')]
+      ),
+      composeMeasure(
+        [mn(0, 'D4', 'half')],
+        [mn(0, 'G2', 'eighth'), mn(0.5, 'B2', 'eighth'), mn(1, 'D3', 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'F4', 'eighth'), mn(0.5, 'A4', 'eighth'), mn(1, 'G4', 'eighth'), mn(1.5, 'F4', 'eighth')],
+        [mn(0, 'F3', 'quarter'), mn(1, 'D3', 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'E4', 'eighth'), mn(0.5, 'G4', 'eighth'), mn(1, 'C5', 'quarter')],
+        [mn(0, 'C3', 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'G4', 'quarter'), mn(1, 'F4', 'quarter')],
+        [mn(0, 'G2', 'eighth'), mn(0.5, 'B2', 'eighth'), mn(1, 'D3', 'eighth'), mn(1.5, 'G2', 'eighth')]
+      ),
+      composeMeasure(
+        [mn(0, 'E4', 'half')],
+        [mn(0, 'C3', 'half')]
+      ),
+    ],
+  },
+  {
+    id: 'menuet-dla-zosi',
+    title: 'Menuet dla Zosi',
+    subtitle: 'Kompozycja własna • Elegancki menuet klasyczny z ósemkami w B♭-dur',
+    difficulty: 'Łatwa',
+    keySignature: 'Bb Major',
+    timeSignature: { numerator: 3, denominator: 4 },
+    bpm: 90,
+    maxNotesPerBeat: 2,
+    usesAccidentals: false,
+    measures: [
+      composeMeasure(
+        [mn(0, 'Bb4', 'quarter'), mn(1, 'C5', 'eighth'), mn(1.5, 'D5', 'eighth'), mn(2, 'Eb5', 'quarter')],
+        [mn(0, 'Bb2', 'half'), mn(2, 'G3', 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'D5', 'half'), mn(2, 'C5', 'quarter')],
+        [mn(0, 'F3', 'half'), mn(2, 'A3', 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'D5', 'quarter'), mn(1, 'Bb4', 'quarter'), mn(2, 'G4', 'quarter')],
+        [mn(0, 'Bb3', 'half'), mn(2, 'Eb3', 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'F4', 'half')],
+        [mn(0, 'F3', 'half')],
+        [mr(2, 'quarter')],
+        [mr(2, 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'Eb5', 'quarter'), mn(1, 'D5', 'eighth'), mn(1.5, 'C5', 'eighth'), mn(2, 'Bb4', 'quarter')],
+        [mn(0, 'C3', 'half'), mn(2, 'G3', 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'C5', 'quarter'), mn(1, 'A4', 'quarter'), mn(2, 'F4', 'quarter')],
+        [mn(0, 'F3', 'half'), mn(2, 'F2', 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'G4', 'eighth'), mn(0.5, 'A4', 'eighth'), mn(1, 'Bb4', 'quarter'), mn(2, 'C5', 'quarter')],
+        [mn(0, 'Eb3', 'quarter'), mn(1, 'D3', 'quarter'), mn(2, 'F3', 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'Bb4', 'half', true)],
+        [mn(0, 'Bb2', 'half', true)]
+      ),
+    ],
+  },
+  {
+    id: 'melodia-wspomnien',
+    title: 'Melodia Wspomnień',
+    subtitle: 'Kompozycja własna • Nastrojowe a-moll z dźwiękiem G♯, kropkami i półnutami',
+    difficulty: 'Łatwa',
+    keySignature: 'C Major',
+    timeSignature: { numerator: 4, denominator: 4 },
+    bpm: 76,
+    maxNotesPerBeat: 3,
+    usesAccidentals: true,
+    measures: [
+      composeMeasure(
+        [mn(0, 'E4', 'quarter'), mn(1, 'A4', 'quarter', true), mn(2.5, 'B4', 'eighth'), mn(3, 'C5', 'quarter')],
+        [mn(0, ['A2', 'E3'], 'whole')]
+      ),
+      composeMeasure(
+        [mn(0, 'B4', 'half'), mn(2, 'G#4', 'half')],
+        [mn(0, ['E2', 'E3'], 'whole')]
+      ),
+      composeMeasure(
+        [mn(0, 'A4', 'quarter'), mn(1, 'C5', 'quarter'), mn(2, 'E5', 'half')],
+        [mn(0, ['A2', 'E3'], 'half'), mn(2, ['C3', 'G3'], 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'D5', 'half', true)],
+        [mn(0, ['D3', 'A3'], 'half', true)],
+        [mr(3, 'quarter')],
+        [mr(3, 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'C5', 'quarter', true), mn(1.5, 'B4', 'eighth'), mn(2, 'A4', 'half')],
+        [mn(0, ['F2', 'C3'], 'half'), mn(2, ['A2', 'E3'], 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'F4', 'quarter'), mn(1, 'E4', 'quarter'), mn(2, 'D4', 'half')],
+        [mn(0, ['D3', 'A3'], 'whole')]
+      ),
+      composeMeasure(
+        [mn(0, 'E4', 'half'), mn(2, 'G#4', 'quarter'), mn(3, 'B4', 'quarter')],
+        [mn(0, ['E2', 'B2'], 'whole')]
+      ),
+      composeMeasure(
+        [mn(0, 'A4', 'whole')],
+        [mn(0, ['A2', 'E3'], 'whole')]
+      ),
+    ],
+  },
+  {
+    id: 'walc-paryski',
+    title: 'Walc Paryski',
+    subtitle: 'Kompozycja własna • Francuski walc musette z chromatycznymi ozdobnikami (D♯, C♯)',
+    difficulty: 'Średnia',
+    keySignature: 'G Major',
+    timeSignature: { numerator: 3, denominator: 4 },
+    bpm: 104,
+    maxNotesPerBeat: 4,
+    usesAccidentals: true,
+    measures: [
+      composeMeasure(
+        [mn(0, 'B4', 'quarter', true), mn(1.5, 'E5', 'eighth'), mn(2, 'G5', 'quarter')],
+        [mn(0, 'E2', 'quarter'), mn(1, ['G3', 'B3'], 'quarter'), mn(2, ['G3', 'B3'], 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'F#5', 'eighth'), mn(0.5, 'G5', 'eighth'), mn(1, 'F#5', 'quarter'), mn(2, 'D#5', 'quarter')],
+        [mn(0, 'B2', 'quarter'), mn(1, ['F#3', 'B3'], 'quarter'), mn(2, ['F#3', 'B3'], 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'E5', 'quarter'), mn(1, 'C5', 'eighth'), mn(1.5, 'B4', 'eighth'), mn(2, 'A4', 'quarter')],
+        [mn(0, 'C3', 'quarter'), mn(1, ['E3', 'A3'], 'quarter'), mn(2, ['E3', 'A3'], 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'B4', 'half')],
+        [mn(0, 'B2', 'quarter'), mn(1, ['F#3', 'A3'], 'quarter'), mn(2, 'B2', 'quarter')],
+        [mr(2, 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'G4', 'quarter'), mn(1, 'A4', 'eighth'), mn(1.5, 'B4', 'eighth'), mn(2, 'C#5', 'quarter')],
+        [mn(0, 'E3', 'quarter'), mn(1, ['G3', 'B3'], 'quarter'), mn(2, 'A2', 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'D5', 'quarter', true), mn(1.5, 'C5', 'eighth'), mn(2, 'B4', 'quarter')],
+        [mn(0, 'D3', 'quarter'), mn(1, ['F#3', 'A3'], 'quarter'), mn(2, ['G3', 'B3'], 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'A4', 'eighth'), mn(0.5, 'B4', 'eighth'), mn(1, 'G4', 'quarter'), mn(2, 'F#4', 'quarter')],
+        [mn(0, 'C3', 'quarter'), mn(1, 'B2', 'quarter'), mn(2, ['F#3', 'A3'], 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, ['G4', 'E5'], 'half', true)],
+        [mn(0, ['E2', 'B2'], 'half', true)]
+      ),
+    ],
+  },
+  {
+    id: 'sloneczna-bossa',
+    title: 'Słoneczna Bossa',
+    subtitle: 'Kompozycja własna • Synkopowany rytm bossa novy z kropkami w F-dur',
+    difficulty: 'Średnia',
+    keySignature: 'F Major',
+    timeSignature: { numerator: 4, denominator: 4 },
+    bpm: 96,
+    maxNotesPerBeat: 5,
+    usesAccidentals: false,
+    measures: [
+      composeMeasure(
+        [mn(0, ['A4', 'C5'], 'quarter'), mn(1, 'D5', 'quarter', true), mn(2.5, 'C5', 'eighth'), mn(3, 'A4', 'quarter')],
+        [mn(0, 'F2', 'quarter', true), mn(1.5, 'C3', 'eighth'), mn(2, 'F2', 'half')]
+      ),
+      composeMeasure(
+        [mn(0, ['G4', 'Bb4'], 'quarter', true), mn(1.5, 'A4', 'eighth'), mn(2, 'G4', 'half')],
+        [mn(0, 'G2', 'quarter', true), mn(1.5, 'D3', 'eighth'), mn(2, 'C3', 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'F4', 'eighth'), mn(0.5, 'G4', 'eighth'), mn(1, 'A4', 'quarter'), mn(2, ['G4', 'Bb4'], 'quarter', true), mn(3.5, 'A4', 'eighth')],
+        [mn(0, 'D3', 'quarter', true), mn(1.5, 'A2', 'eighth'), mn(2, 'C3', 'half')]
+      ),
+      composeMeasure(
+        [mn(0, ['F4', 'A4'], 'half', true)],
+        [mn(0, 'F2', 'quarter', true), mn(1.5, 'C3', 'eighth'), mn(2, 'F2', 'half')],
+        [mr(3, 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, ['Bb4', 'D5'], 'quarter'), mn(1, 'F5', 'quarter', true), mn(2.5, 'D5', 'eighth'), mn(3, 'C5', 'quarter')],
+        [mn(0, 'Bb2', 'quarter', true), mn(1.5, 'F3', 'eighth'), mn(2, 'Bb2', 'half')]
+      ),
+      composeMeasure(
+        [mn(0, ['A4', 'C5'], 'quarter', true), mn(1.5, 'Bb4', 'eighth'), mn(2, 'A4', 'quarter'), mn(3, 'G4', 'quarter')],
+        [mn(0, 'A2', 'quarter', true), mn(1.5, 'E3', 'eighth'), mn(2, 'D3', 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'G4', 'eighth'), mn(0.5, 'A4', 'eighth'), mn(1, 'Bb4', 'quarter'), mn(2, 'A4', 'quarter'), mn(3, 'G4', 'quarter')],
+        [mn(0, 'G2', 'quarter', true), mn(1.5, 'D3', 'eighth'), mn(2, 'C3', 'quarter'), mn(3, 'C2', 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, ['F4', 'A4', 'C5'], 'whole')],
+        [mn(0, ['F2', 'C3'], 'whole')]
+      ),
+    ],
+  },
+  {
+    id: 'zbojnicki-taniec',
+    title: 'Zbójnicki Taniec',
+    subtitle: 'Kompozycja własna • Góralskie metrum 2/4 z szesnastkami i podhalańskim G♯',
+    difficulty: 'Średnia',
+    keySignature: 'D Major',
+    timeSignature: { numerator: 2, denominator: 4 },
+    bpm: 108,
+    maxNotesPerBeat: 5,
+    usesAccidentals: true,
+    measures: [
+      composeMeasure(
+        [mn(0, 'D5', 'eighth'), mn(0.5, 'F#5', 'sixteenth'), mn(0.75, 'G#5', 'sixteenth'), mn(1, 'A5', 'eighth'), mn(1.5, 'F#5', 'eighth')],
+        [mn(0, ['D2', 'A2'], 'quarter'), mn(1, ['D3', 'A3'], 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'G#5', 'eighth'), mn(0.5, 'F#5', 'eighth'), mn(1, 'E5', 'quarter')],
+        [mn(0, ['E3', 'B3'], 'quarter'), mn(1, ['A2', 'E3'], 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'D5', 'eighth'), mn(0.5, 'E5', 'sixteenth'), mn(0.75, 'F#5', 'sixteenth'), mn(1, 'G#5', 'eighth'), mn(1.5, 'E5', 'eighth')],
+        [mn(0, ['D2', 'A2'], 'quarter'), mn(1, ['A2', 'E3'], 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'D5', 'quarter')],
+        [mn(0, ['D2', 'A2'], 'quarter'), mn(1, 'D3', 'quarter')],
+        [mr(1, 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'A4', 'sixteenth'), mn(0.25, 'B4', 'sixteenth'), mn(0.5, 'C#5', 'eighth'), mn(1, 'D5', 'eighth'), mn(1.5, 'F#5', 'eighth')],
+        [mn(0, ['A2', 'E3'], 'quarter'), mn(1, ['D3', 'A3'], 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'G#5', 'eighth'), mn(0.5, 'A5', 'sixteenth'), mn(0.75, 'G#5', 'sixteenth'), mn(1, 'F#5', 'eighth'), mn(1.5, 'E5', 'eighth')],
+        [mn(0, ['E3', 'B3'], 'quarter'), mn(1, ['A2', 'E3'], 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'F#5', 'eighth'), mn(0.5, 'D5', 'eighth'), mn(1, 'E5', 'eighth'), mn(1.5, 'C#5', 'eighth')],
+        [mn(0, ['D3', 'A3'], 'quarter'), mn(1, ['A2', 'E3'], 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, ['D4', 'A4', 'D5'], 'half')],
+        [mn(0, ['D2', 'A2'], 'half')]
+      ),
+    ],
+  },
+  {
+    id: 'barkarola-ksiezycowa',
+    title: 'Barkarola Księżycowa',
+    subtitle: 'Kompozycja własna • Płynące 6/8 w E♭-dur z rozłożonym akompaniamentem',
+    difficulty: 'Średnia',
+    keySignature: 'Eb Major',
+    timeSignature: { numerator: 6, denominator: 8 },
+    bpm: 78,
+    maxNotesPerBeat: 5,
+    usesAccidentals: true,
+    measures: [
+      composeMeasure(
+        [mn(0, 'G4', 'quarter', true), mn(1.5, 'Bb4', 'quarter'), mn(2.5, 'Eb5', 'eighth')],
+        [mn(0, 'Eb2', 'eighth'), mn(0.5, 'Bb2', 'eighth'), mn(1, 'G3', 'eighth'), mn(1.5, 'Eb2', 'eighth'), mn(2, 'Bb2', 'eighth'), mn(2.5, 'G3', 'eighth')]
+      ),
+      composeMeasure(
+        [mn(0, 'D5', 'quarter'), mn(1, 'C5', 'eighth'), mn(1.5, 'Bb4', 'quarter', true)],
+        [mn(0, 'Ab2', 'eighth'), mn(0.5, 'Eb3', 'eighth'), mn(1, 'C4', 'eighth'), mn(1.5, 'Eb2', 'eighth'), mn(2, 'Bb2', 'eighth'), mn(2.5, 'G3', 'eighth')]
+      ),
+      composeMeasure(
+        [mn(0, 'A4', 'quarter'), mn(1, 'Bb4', 'eighth'), mn(1.5, 'C5', 'eighth'), mn(2, 'Bb4', 'eighth'), mn(2.5, 'Ab4', 'eighth')],
+        [mn(0, 'F2', 'eighth'), mn(0.5, 'C3', 'eighth'), mn(1, 'Eb3', 'eighth'), mn(1.5, 'Bb2', 'eighth'), mn(2, 'F3', 'eighth'), mn(2.5, 'D4', 'eighth')]
+      ),
+      composeMeasure(
+        [mn(0, 'G4', 'half', true)],
+        [mn(0, 'Eb2', 'eighth'), mn(0.5, 'Bb2', 'eighth'), mn(1, 'G3', 'eighth'), mn(1.5, 'Eb3', 'quarter', true)]
+      ),
+      composeMeasure(
+        [mn(0, 'Eb5', 'quarter'), mn(1, 'D5', 'eighth'), mn(1.5, 'C5', 'quarter'), mn(2.5, 'Bb4', 'eighth')],
+        [mn(0, 'C3', 'eighth'), mn(0.5, 'G3', 'eighth'), mn(1, 'Eb4', 'eighth'), mn(1.5, 'Ab2', 'eighth'), mn(2, 'Eb3', 'eighth'), mn(2.5, 'C4', 'eighth')]
+      ),
+      composeMeasure(
+        [mn(0, 'Bb4', 'quarter', true), mn(1.5, 'Ab4', 'quarter'), mn(2.5, 'G4', 'eighth')],
+        [mn(0, 'Bb2', 'eighth'), mn(0.5, 'F3', 'eighth'), mn(1, 'D4', 'eighth'), mn(1.5, 'Bb2', 'eighth'), mn(2, 'F3', 'eighth'), mn(2.5, 'B3', 'eighth')]
+      ),
+      composeMeasure(
+        [mn(0, 'F4', 'eighth'), mn(0.5, 'G4', 'eighth'), mn(1, 'Ab4', 'eighth'), mn(1.5, 'G4', 'quarter'), mn(2.5, 'F4', 'eighth')],
+        [mn(0, 'Bb2', 'quarter', true), mn(1.5, 'Bb2', 'quarter', true)]
+      ),
+      composeMeasure(
+        [mn(0, ['G4', 'Eb5'], 'half', true)],
+        [mn(0, ['Eb2', 'Bb2', 'Eb3'], 'half', true)]
+      ),
+    ],
+  },
+  {
+    id: 'scherzo-wiatru',
+    title: 'Scherzo Wiatru',
+    subtitle: 'Kompozycja własna • Lekkie przebiegi szesnastkowe w metrum 2/4 (A-dur)',
+    difficulty: 'Średnia',
+    keySignature: 'A Major',
+    timeSignature: { numerator: 2, denominator: 4 },
+    bpm: 110,
+    maxNotesPerBeat: 4,
+    usesAccidentals: false,
+    measures: [
+      composeMeasure(
+        [mn(0, 'C#5', 'sixteenth'), mn(0.25, 'D5', 'sixteenth'), mn(0.5, 'E5', 'sixteenth'), mn(0.75, 'C#5', 'sixteenth'), mn(1, 'A4', 'eighth'), mn(1.5, 'E5', 'eighth')],
+        [mn(0, 'A2', 'quarter'), mn(1, ['E3', 'C#4'], 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'D5', 'sixteenth'), mn(0.25, 'C#5', 'sixteenth'), mn(0.5, 'B4', 'sixteenth'), mn(0.75, 'A4', 'sixteenth'), mn(1, 'G#4', 'quarter')],
+        [mn(0, 'E2', 'quarter'), mn(1, ['B2', 'G#3'], 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'A4', 'eighth'), mn(0.5, 'B4', 'eighth'), mn(1, 'C#5', 'eighth'), mn(1.5, 'D5', 'eighth')],
+        [mn(0, 'A2', 'eighth'), mn(1, 'E3', 'eighth')],
+        [],
+        [mr(0.5, 'eighth'), mr(1.5, 'eighth')]
+      ),
+      composeMeasure(
+        [mn(0, 'E5', 'quarter')],
+        [mn(0, ['A2', 'E3'], 'quarter'), mn(1, 'A3', 'quarter')],
+        [mr(1, 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'F#5', 'sixteenth'), mn(0.25, 'E5', 'sixteenth'), mn(0.5, 'D5', 'sixteenth'), mn(0.75, 'C#5', 'sixteenth'), mn(1, 'B4', 'eighth'), mn(1.5, 'D5', 'eighth')],
+        [mn(0, 'D3', 'quarter'), mn(1, ['F#3', 'A3'], 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'C#5', 'sixteenth'), mn(0.25, 'D5', 'sixteenth'), mn(0.5, 'E5', 'sixteenth'), mn(0.75, 'C#5', 'sixteenth'), mn(1, 'A4', 'quarter')],
+        [mn(0, 'A2', 'quarter'), mn(1, ['E3', 'A3'], 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'B4', 'eighth'), mn(0.5, 'C#5', 'eighth'), mn(1, 'D5', 'eighth'), mn(1.5, 'G#4', 'eighth')],
+        [mn(0, 'D3', 'quarter'), mn(1, 'E2', 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, ['A4', 'C#5'], 'half')],
+        [mn(0, ['A2', 'E3'], 'half')]
+      ),
+    ],
+  },
+  {
+    id: 'nokturn-bursztynowy',
+    title: 'Nokturn Bursztynowy',
+    subtitle: 'Kompozycja własna • Śpiewny nokturn a-moll z ozdobnikami i kropkami',
+    difficulty: 'Średnia',
+    keySignature: 'C Major',
+    timeSignature: { numerator: 4, denominator: 4 },
+    bpm: 72,
+    maxNotesPerBeat: 5,
+    usesAccidentals: true,
+    measures: [
+      composeMeasure(
+        [mn(0, 'E5', 'half'), mn(2, 'D5', 'eighth'), mn(2.5, 'C5', 'eighth'), mn(3, 'B4', 'quarter')],
+        [mn(0, 'A2', 'eighth'), mn(0.5, 'E3', 'eighth'), mn(1, 'A3', 'eighth'), mn(1.5, 'C4', 'eighth'), mn(2, 'E2', 'eighth'), mn(2.5, 'B2', 'eighth'), mn(3, 'G#3', 'eighth'), mn(3.5, 'B3', 'eighth')]
+      ),
+      composeMeasure(
+        [mn(0, 'C5', 'quarter', true), mn(1.5, 'B4', 'sixteenth'), mn(1.75, 'A4', 'sixteenth'), mn(2, 'G#4', 'half')],
+        [mn(0, 'A2', 'eighth'), mn(0.5, 'E3', 'eighth'), mn(1, 'A3', 'quarter'), mn(2, 'E2', 'eighth'), mn(2.5, 'B2', 'eighth'), mn(3, 'E3', 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'A4', 'quarter'), mn(1, 'C5', 'eighth'), mn(1.5, 'E5', 'eighth'), mn(2, 'F5', 'quarter', true), mn(3.5, 'E5', 'eighth')],
+        [mn(0, 'A2', 'half'), mn(2, 'D3', 'eighth'), mn(2.5, 'A3', 'eighth'), mn(3, 'D4', 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'E5', 'half', true)],
+        [mn(0, 'E2', 'eighth'), mn(0.5, 'B2', 'eighth'), mn(1, 'E3', 'half')],
+        [mr(3, 'quarter')],
+        [mr(3, 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'G5', 'quarter'), mn(1, 'F5', 'eighth'), mn(1.5, 'E5', 'eighth'), mn(2, 'D5', 'quarter', true), mn(3.5, 'C5', 'eighth')],
+        [mn(0, 'C3', 'half'), mn(2, 'G2', 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'B4', 'quarter'), mn(1, 'C5', 'sixteenth'), mn(1.25, 'B4', 'sixteenth'), mn(1.5, 'A4', 'eighth'), mn(2, 'F#4', 'half')],
+        [mn(0, 'D3', 'half'), mn(2, 'D2', 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'G#4', 'quarter'), mn(1, 'B4', 'quarter'), mn(2, 'E5', 'quarter'), mn(3, 'B4', 'quarter')],
+        [mn(0, ['E2', 'B2'], 'half'), mn(2, ['E2', 'G#3'], 'half')]
+      ),
+      composeMeasure(
+        [mn(0, ['A4', 'C5', 'E5'], 'whole')],
+        [mn(0, ['A2', 'E3'], 'whole')]
+      ),
+    ],
+  },
+  {
+    id: 'mazur-zloty',
+    title: 'Mazur Złoty',
+    subtitle: 'Kompozycja własna • Rytm mazura (ósemka z kropką + szesnastka) w F-dur',
+    difficulty: 'Średnia',
+    keySignature: 'F Major',
+    timeSignature: { numerator: 3, denominator: 4 },
+    bpm: 112,
+    maxNotesPerBeat: 5,
+    usesAccidentals: true,
+    measures: [
+      composeMeasure(
+        [mn(0, 'C5', 'eighth', true), mn(0.75, 'D5', 'sixteenth'), mn(1, 'C5', 'quarter'), mn(2, 'A4', 'quarter')],
+        [mn(0, 'F2', 'quarter'), mn(1, ['C3', 'A3'], 'quarter'), mn(2, ['C3', 'A3'], 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'Bb4', 'eighth', true), mn(0.75, 'C5', 'sixteenth'), mn(1, 'Bb4', 'quarter'), mn(2, 'G4', 'quarter')],
+        [mn(0, 'G2', 'quarter'), mn(1, ['D3', 'Bb3'], 'quarter'), mn(2, ['C3', 'G3'], 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'A4', 'eighth'), mn(0.5, 'B4', 'eighth'), mn(1, 'C5', 'quarter'), mn(2, 'F5', 'quarter')],
+        [mn(0, 'F2', 'quarter'), mn(1, ['C3', 'A3'], 'quarter'), mn(2, 'F3', 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'E5', 'half')],
+        [mn(0, 'C3', 'quarter'), mn(1, ['G3', 'Bb3'], 'quarter')],
+        [mr(2, 'quarter')],
+        [mr(2, 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'D5', 'eighth', true), mn(0.75, 'E5', 'sixteenth'), mn(1, 'F5', 'quarter'), mn(2, 'D5', 'quarter')],
+        [mn(0, 'Bb2', 'quarter'), mn(1, ['F3', 'D4'], 'quarter'), mn(2, ['Bb2', 'F3'], 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'C5', 'eighth', true), mn(0.75, 'D5', 'sixteenth'), mn(1, 'C5', 'quarter'), mn(2, 'A4', 'quarter')],
+        [mn(0, 'F2', 'quarter'), mn(1, ['C3', 'A3'], 'quarter'), mn(2, ['A2', 'F3'], 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'G4', 'eighth'), mn(0.5, 'A4', 'eighth'), mn(1, 'Bb4', 'quarter'), mn(2, 'E4', 'quarter')],
+        [mn(0, 'G2', 'quarter'), mn(1, 'C3', 'quarter'), mn(2, 'C2', 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, ['F4', 'A4', 'F5'], 'half', true)],
+        [mn(0, ['F2', 'C3'], 'half', true)]
+      ),
+    ],
+  },
+  {
+    id: 'marsz-rycerzy',
+    title: 'Marsz Rycerzy',
+    subtitle: 'Kompozycja własna • Fanfary punktowane (ósemka z kropką + szesnastka) w B♭-dur',
+    difficulty: 'Średnia',
+    keySignature: 'Bb Major',
+    timeSignature: { numerator: 4, denominator: 4 },
+    bpm: 100,
+    maxNotesPerBeat: 5,
+    usesAccidentals: true,
+    measures: [
+      composeMeasure(
+        [mn(0, 'Bb4', 'quarter'), mn(1, 'Bb4', 'eighth', true), mn(1.75, 'C5', 'sixteenth'), mn(2, 'D5', 'half')],
+        [mn(0, ['Bb2', 'F3'], 'half'), mn(2, ['Bb2', 'F3'], 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'Eb5', 'quarter'), mn(1, 'D5', 'eighth', true), mn(1.75, 'C5', 'sixteenth'), mn(2, 'Bb4', 'half')],
+        [mn(0, ['Eb3', 'Bb3'], 'half'), mn(2, ['Bb2', 'F3'], 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'C5', 'quarter'), mn(1, 'D5', 'quarter'), mn(2, 'E4', 'eighth'), mn(2.5, 'G4', 'eighth'), mn(3, 'C5', 'quarter')],
+        [mn(0, ['C3', 'G3'], 'half'), mn(2, ['C3', 'G3'], 'half')]
+      ),
+      composeMeasure(
+        [mn(0, ['A4', 'F5'], 'half', true)],
+        [mn(0, ['F2', 'C3', 'F3'], 'half')],
+        [mr(3, 'quarter')],
+        [mr(2, 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'F5', 'eighth', true), mn(0.75, 'Eb5', 'sixteenth'), mn(1, 'D5', 'quarter'), mn(2, 'Bb4', 'quarter'), mn(3, 'D5', 'quarter')],
+        [mn(0, ['Bb2', 'F3'], 'half'), mn(2, ['G2', 'D3'], 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'Eb5', 'quarter'), mn(1, 'C5', 'quarter'), mn(2, 'A4', 'quarter'), mn(3, 'F4', 'quarter')],
+        [mn(0, ['Eb3', 'Bb3'], 'half'), mn(2, ['F2', 'C3'], 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'G4', 'eighth'), mn(0.5, 'Bb4', 'eighth'), mn(1, 'D5', 'quarter'), mn(2, 'C5', 'eighth', true), mn(2.75, 'Bb4', 'sixteenth'), mn(3, 'A4', 'quarter')],
+        [mn(0, ['Eb2', 'Bb2'], 'half'), mn(2, ['F2', 'C3'], 'half')]
+      ),
+      composeMeasure(
+        [mn(0, ['D4', 'F4', 'Bb4'], 'whole')],
+        [mn(0, ['Bb2', 'F3'], 'whole')]
+      ),
+    ],
+  },
+  {
+    id: 'piosenka-wiosenna',
+    title: 'Piosenka Wiosenna',
+    subtitle: 'Kompozycja własna • Śpiewna pieśń bez słów w 6/8 (D-dur)',
+    difficulty: 'Średnia',
+    keySignature: 'D Major',
+    timeSignature: { numerator: 6, denominator: 8 },
+    bpm: 90,
+    maxNotesPerBeat: 5,
+    usesAccidentals: false,
+    measures: [
+      composeMeasure(
+        [mn(0, 'F#4', 'eighth'), mn(0.5, 'A4', 'eighth'), mn(1, 'D5', 'eighth'), mn(1.5, 'F#5', 'quarter'), mn(2.5, 'E5', 'eighth')],
+        [mn(0, 'D3', 'eighth'), mn(0.5, ['F#3', 'A3'], 'quarter'), mn(1.5, 'D3', 'eighth'), mn(2, ['F#3', 'A3'], 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'D5', 'quarter', true), mn(1.5, 'B4', 'quarter'), mn(2.5, 'G4', 'eighth')],
+        [mn(0, 'G2', 'eighth'), mn(0.5, ['D3', 'G3'], 'quarter'), mn(1.5, 'G2', 'eighth'), mn(2, ['D3', 'G3'], 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'A4', 'eighth'), mn(0.5, 'B4', 'eighth'), mn(1, 'C#5', 'eighth'), mn(1.5, 'D5', 'quarter'), mn(2.5, 'F#4', 'eighth')],
+        [mn(0, 'A2', 'eighth'), mn(0.5, ['E3', 'G3'], 'quarter'), mn(1.5, 'D3', 'eighth'), mn(2, ['F#3', 'A3'], 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'E4', 'half', true)],
+        [mn(0, 'A2', 'quarter', true), mn(1.5, ['E3', 'A3'], 'quarter', true)]
+      ),
+      composeMeasure(
+        [mn(0, 'A4', 'quarter'), mn(1, 'D5', 'eighth'), mn(1.5, 'F#5', 'eighth'), mn(2, 'E5', 'eighth'), mn(2.5, 'D5', 'eighth')],
+        [mn(0, 'D3', 'quarter', true), mn(1.5, ['F#3', 'A3'], 'quarter', true)]
+      ),
+      composeMeasure(
+        [mn(0, 'B4', 'quarter', true), mn(1.5, 'G5', 'quarter'), mn(2.5, 'F#5', 'eighth')],
+        [mn(0, 'G2', 'quarter', true), mn(1.5, ['D3', 'B3'], 'quarter', true)]
+      ),
+      composeMeasure(
+        [mn(0, 'E5', 'eighth'), mn(0.5, 'D5', 'eighth'), mn(1, 'C#5', 'eighth'), mn(1.5, 'B4', 'quarter'), mn(2.5, 'C#5', 'eighth')],
+        [mn(0, 'A2', 'quarter', true), mn(1.5, ['E3', 'G3'], 'quarter', true)]
+      ),
+      composeMeasure(
+        [mn(0, ['F#4', 'D5'], 'half', true)],
+        [mn(0, ['D2', 'A2', 'D3'], 'half', true)]
+      ),
+    ],
+  },
+  {
+    id: 'kanon-wieczorny',
+    title: 'Kanon Wieczorny',
+    subtitle: 'Kompozycja własna • Niezależne głosy polifoniczne w G-dur z ozdobnikami',
+    difficulty: 'Średnia',
+    keySignature: 'G Major',
+    timeSignature: { numerator: 4, denominator: 4 },
+    bpm: 84,
+    maxNotesPerBeat: 3,
+    usesAccidentals: true,
+    measures: [
+      composeMeasure(
+        [mn(0, 'D5', 'half'), mn(2, 'B4', 'quarter'), mn(3, 'G4', 'quarter')],
+        [mn(2, 'D3', 'half')],
+        [],
+        [mr(0, 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'A4', 'quarter'), mn(1, 'B4', 'eighth'), mn(1.5, 'C5', 'eighth'), mn(2, 'D5', 'half')],
+        [mn(0, 'B2', 'quarter'), mn(1, 'G2', 'quarter'), mn(2, 'D3', 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'E5', 'quarter', true), mn(1.5, 'D5', 'eighth'), mn(2, 'C5', 'eighth'), mn(2.5, 'B4', 'eighth'), mn(3, 'A4', 'quarter')],
+        [mn(0, 'C3', 'half'), mn(2, 'A2', 'quarter'), mn(3, 'D3', 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'B4', 'half'), mn(2, 'G4', 'half')],
+        [mn(0, 'G2', 'quarter'), mn(1, 'A2', 'eighth'), mn(1.5, 'B2', 'eighth'), mn(2, 'C3', 'quarter'), mn(3, 'B2', 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'C5', 'quarter'), mn(1, 'D5', 'sixteenth'), mn(1.25, 'C5', 'sixteenth'), mn(1.5, 'B4', 'eighth'), mn(2, 'A4', 'half')],
+        [mn(0, 'A2', 'half'), mn(2, 'D3', 'quarter'), mn(3, 'C#3', 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'D5', 'quarter'), mn(1, 'B4', 'quarter'), mn(2, 'G4', 'quarter'), mn(3, 'A4', 'quarter')],
+        [mn(0, 'B2', 'half'), mn(2, 'E3', 'quarter'), mn(3, 'C3', 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'B4', 'half'), mn(2, 'A4', 'quarter', true), mn(3.5, 'G4', 'eighth')],
+        [mn(0, 'D3', 'half'), mn(2, 'D2', 'half')]
+      ),
+      composeMeasure(
+        [mn(0, ['G4', 'B4'], 'whole')],
+        [mn(0, 'G2', 'whole')]
+      ),
+    ],
+  },
+  {
+    id: 'etiuda-iskierki',
+    title: 'Etiuda Iskierki',
+    subtitle: 'Kompozycja własna • Zwinne grupy szesnastkowe i ósemki w 2/4 (C-dur)',
+    difficulty: 'Średnia',
+    keySignature: 'C Major',
+    timeSignature: { numerator: 2, denominator: 4 },
+    bpm: 104,
+    maxNotesPerBeat: 4,
+    usesAccidentals: true,
+    measures: [
+      composeMeasure(
+        [mn(0, 'C5', 'sixteenth'), mn(0.25, 'D5', 'sixteenth'), mn(0.5, 'E5', 'sixteenth'), mn(0.75, 'F5', 'sixteenth'), mn(1, 'G5', 'eighth'), mn(1.5, 'E5', 'eighth')],
+        [mn(0, 'C3', 'eighth'), mn(1, ['E3', 'G3'], 'eighth')],
+        [],
+        [mr(0.5, 'eighth'), mr(1.5, 'eighth')]
+      ),
+      composeMeasure(
+        [mn(0, 'F5', 'sixteenth'), mn(0.25, 'E5', 'sixteenth'), mn(0.5, 'D5', 'sixteenth'), mn(0.75, 'C5', 'sixteenth'), mn(1, 'B4', 'quarter')],
+        [mn(0, 'G2', 'quarter'), mn(1, ['D3', 'F3'], 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'C5', 'sixteenth'), mn(0.25, 'D5', 'sixteenth'), mn(0.5, 'E5', 'sixteenth'), mn(0.75, 'F#5', 'sixteenth'), mn(1, 'G5', 'quarter')],
+        [mn(0, 'C3', 'quarter'), mn(1, ['B2', 'G3'], 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'E5', 'eighth'), mn(0.5, 'C5', 'eighth'), mn(1, 'G4', 'quarter')],
+        [mn(0, 'C3', 'quarter'), mn(1, 'C2', 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'A4', 'sixteenth'), mn(0.25, 'Bb4', 'sixteenth'), mn(0.5, 'C5', 'sixteenth'), mn(0.75, 'D5', 'sixteenth'), mn(1, 'C5', 'eighth'), mn(1.5, 'A4', 'eighth')],
+        [mn(0, 'F2', 'quarter'), mn(1, ['C3', 'A3'], 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'G4', 'sixteenth'), mn(0.25, 'A4', 'sixteenth'), mn(0.5, 'B4', 'sixteenth'), mn(0.75, 'C5', 'sixteenth'), mn(1, 'D5', 'quarter')],
+        [mn(0, 'G2', 'quarter'), mn(1, ['B2', 'F3'], 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'E5', 'eighth'), mn(0.5, 'D5', 'sixteenth'), mn(0.75, 'C5', 'sixteenth'), mn(1, 'B4', 'eighth'), mn(1.5, 'D5', 'eighth')],
+        [mn(0, 'G2', 'quarter'), mn(1, 'G3', 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, ['E4', 'C5'], 'half')],
+        [mn(0, ['C2', 'C3'], 'half')]
+      ),
+    ],
+  },
+  {
+    id: 'tango-nad-wisla',
+    title: 'Tango nad Wisłą',
+    subtitle: 'Kompozycja własna • Rytm tanga w basie i wyraziste znaki przygodne (h-moll)',
+    difficulty: 'Średnia',
+    keySignature: 'D Major',
+    timeSignature: { numerator: 4, denominator: 4 },
+    bpm: 94,
+    maxNotesPerBeat: 5,
+    usesAccidentals: true,
+    measures: [
+      composeMeasure(
+        [mn(0, 'F#4', 'quarter'), mn(1, 'B4', 'quarter', true), mn(2.5, 'C#5', 'eighth'), mn(3, 'D5', 'quarter')],
+        [mn(0, 'B2', 'quarter', true), mn(1.5, 'F#3', 'eighth'), mn(2, 'B2', 'quarter'), mn(3, 'F#3', 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'C#5', 'half'), mn(2, 'A#4', 'quarter'), mn(3, 'F#4', 'quarter')],
+        [mn(0, 'F#2', 'quarter', true), mn(1.5, 'C#3', 'eighth'), mn(2, 'F#2', 'quarter'), mn(3, 'C#3', 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'B4', 'eighth'), mn(0.5, 'C#5', 'eighth'), mn(1, 'D5', 'quarter'), mn(2, 'E5', 'quarter', true), mn(3.5, 'D5', 'eighth')],
+        [mn(0, 'G2', 'quarter', true), mn(1.5, 'D3', 'eighth'), mn(2, 'E2', 'quarter'), mn(3, 'B2', 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'C#5', 'half')],
+        [mn(0, 'F#2', 'quarter', true), mn(1.5, 'C#3', 'eighth'), mn(2, 'F#2', 'half')],
+        [mr(2, 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'D5', 'quarter', true), mn(1.5, 'E5', 'eighth'), mn(2, 'F#5', 'quarter'), mn(3, 'D5', 'quarter')],
+        [mn(0, 'B2', 'quarter', true), mn(1.5, 'F#3', 'eighth'), mn(2, 'B2', 'quarter'), mn(3, 'F#3', 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'G5', 'eighth'), mn(0.5, 'F#5', 'eighth'), mn(1, 'E5', 'quarter'), mn(2, 'D5', 'quarter'), mn(3, 'C#5', 'quarter')],
+        [mn(0, 'E2', 'quarter', true), mn(1.5, 'B2', 'eighth'), mn(2, 'G2', 'quarter'), mn(3, 'E2', 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'B4', 'quarter'), mn(1, 'A#4', 'quarter'), mn(2, 'B4', 'eighth'), mn(2.5, 'C#5', 'eighth'), mn(3, 'A#4', 'quarter')],
+        [mn(0, 'F#2', 'quarter', true), mn(1.5, 'C#3', 'eighth'), mn(2, 'F#2', 'half')]
+      ),
+      composeMeasure(
+        [mn(0, ['B4', 'D5', 'F#5'], 'whole')],
+        [mn(0, ['B2', 'F#3'], 'whole')]
+      ),
+    ],
+  },
+  {
+    id: 'kolysanka-alpejska',
+    title: 'Kołysanka Alpejska',
+    subtitle: 'Kompozycja własna • Ciepłe tercje w 3/4 i falujący bas w E♭-dur',
+    difficulty: 'Średnia',
+    keySignature: 'Eb Major',
+    timeSignature: { numerator: 3, denominator: 4 },
+    bpm: 82,
+    maxNotesPerBeat: 4,
+    usesAccidentals: false,
+    measures: [
+      composeMeasure(
+        [mn(0, ['G4', 'Bb4'], 'quarter', true), mn(1.5, ['Ab4', 'C5'], 'eighth'), mn(2, ['G4', 'Bb4'], 'quarter')],
+        [mn(0, 'Eb2', 'eighth'), mn(0.5, 'Bb2', 'eighth'), mn(1, 'G3', 'eighth'), mn(1.5, 'Bb2', 'eighth'), mn(2, 'Eb3', 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, ['F4', 'Ab4'], 'half'), mn(2, ['Eb4', 'G4'], 'quarter')],
+        [mn(0, 'Bb2', 'eighth'), mn(0.5, 'F3', 'eighth'), mn(1, 'D4', 'quarter'), mn(2, 'Eb3', 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, ['Ab4', 'C5'], 'quarter'), mn(1, ['Bb4', 'Eb5'], 'quarter'), mn(2, ['Ab4', 'C5'], 'quarter')],
+        [mn(0, 'Ab2', 'eighth'), mn(0.5, 'Eb3', 'eighth'), mn(1, 'C4', 'half')]
+      ),
+      composeMeasure(
+        [mn(0, ['G4', 'Bb4'], 'half', true)],
+        [mn(0, 'Eb2', 'eighth'), mn(0.5, 'Bb2', 'eighth'), mn(1, 'G3', 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'Eb5', 'quarter'), mn(1, 'D5', 'eighth'), mn(1.5, 'C5', 'eighth'), mn(2, 'Bb4', 'quarter')],
+        [mn(0, 'C3', 'quarter'), mn(1, 'G3', 'quarter'), mn(2, 'Eb3', 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'C5', 'quarter', true), mn(1.5, 'Bb4', 'eighth'), mn(2, 'Ab4', 'quarter')],
+        [mn(0, 'Ab2', 'quarter'), mn(1, 'Eb3', 'quarter'), mn(2, 'F2', 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'G4', 'eighth'), mn(0.5, 'Ab4', 'eighth'), mn(1, 'Bb4', 'quarter'), mn(2, 'F4', 'quarter')],
+        [mn(0, 'Bb2', 'half'), mn(2, ['Bb2', 'D3'], 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, ['G4', 'Eb5'], 'half', true)],
+        [mn(0, ['Eb2', 'Bb2'], 'half', true)]
+      ),
+    ],
+  },
+  {
+    id: 'fantazja-celtycka',
+    title: 'Fantazja Celtycka',
+    subtitle: 'Kompozycja własna • Ballada 6/8 z otwartymi kwintami w E-dur (4 krzyżyki)',
+    difficulty: 'Średnia',
+    keySignature: 'E Major',
+    timeSignature: { numerator: 6, denominator: 8 },
+    bpm: 96,
+    maxNotesPerBeat: 6,
+    usesAccidentals: false,
+    measures: [
+      composeMeasure(
+        [mn(0, 'B4', 'quarter', true), mn(1.5, 'C#5', 'eighth'), mn(2, 'B4', 'eighth'), mn(2.5, 'G#4', 'eighth')],
+        [mn(0, ['E2', 'B2'], 'quarter', true), mn(1.5, ['E3', 'B3'], 'quarter', true)]
+      ),
+      composeMeasure(
+        [mn(0, 'F#4', 'quarter'), mn(1, 'G#4', 'eighth'), mn(1.5, 'E4', 'quarter', true)],
+        [mn(0, ['B2', 'F#3'], 'quarter', true), mn(1.5, ['E2', 'B2'], 'quarter', true)]
+      ),
+      composeMeasure(
+        [mn(0, 'A4', 'eighth'), mn(0.5, 'B4', 'eighth'), mn(1, 'C#5', 'eighth'), mn(1.5, 'E5', 'quarter'), mn(2.5, 'C#5', 'eighth')],
+        [mn(0, ['A2', 'E3'], 'quarter', true), mn(1.5, ['A2', 'E3'], 'quarter', true)]
+      ),
+      composeMeasure(
+        [mn(0, 'B4', 'half', true)],
+        [mn(0, ['E2', 'B2'], 'quarter', true), mn(1.5, ['B2', 'F#3'], 'quarter', true)]
+      ),
+      composeMeasure(
+        [mn(0, 'E5', 'quarter'), mn(1, 'D#5', 'eighth'), mn(1.5, 'C#5', 'quarter'), mn(2.5, 'B4', 'eighth')],
+        [mn(0, ['C#3', 'G#3'], 'quarter', true), mn(1.5, ['A2', 'E3'], 'quarter', true)]
+      ),
+      composeMeasure(
+        [mn(0, 'A4', 'eighth'), mn(0.5, 'G#4', 'eighth'), mn(1, 'F#4', 'eighth'), mn(1.5, 'G#4', 'quarter', true)],
+        [mn(0, ['F#2', 'C#3'], 'quarter', true), mn(1.5, ['E2', 'B2'], 'quarter', true)]
+      ),
+      composeMeasure(
+        [mn(0, 'F#4', 'eighth'), mn(0.5, 'G#4', 'eighth'), mn(1, 'A4', 'eighth'), mn(1.5, 'B4', 'quarter'), mn(2.5, 'D#4', 'eighth')],
+        [mn(0, ['B2', 'F#3'], 'quarter', true), mn(1.5, ['B2', 'F#3'], 'quarter', true)]
+      ),
+      composeMeasure(
+        [mn(0, ['E4', 'B4', 'E5'], 'half', true)],
+        [mn(0, ['E2', 'B2', 'E3'], 'half', true)]
+      ),
+    ],
+  },
+  {
+    id: 'walc-sniezny',
+    title: 'Walc Śnieżny',
+    subtitle: 'Kompozycja własna • Krystaliczny walc 3/4 w As-dur (4 bemole) z ozdobnikiem',
+    difficulty: 'Średnia',
+    keySignature: 'Ab Major',
+    timeSignature: { numerator: 3, denominator: 4 },
+    bpm: 92,
+    maxNotesPerBeat: 5,
+    usesAccidentals: true,
+    measures: [
+      composeMeasure(
+        [mn(0, 'C5', 'half'), mn(2, 'Eb5', 'quarter')],
+        [mn(0, 'Ab2', 'quarter'), mn(1, ['Eb3', 'C4'], 'quarter'), mn(2, ['Eb3', 'C4'], 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'Db5', 'eighth'), mn(0.5, 'C5', 'sixteenth'), mn(0.75, 'Bb4', 'sixteenth'), mn(1, 'Ab4', 'half')],
+        [mn(0, 'Db3', 'quarter'), mn(1, ['F3', 'Ab3'], 'quarter'), mn(2, ['Eb3', 'C4'], 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'Bb4', 'quarter', true), mn(1.5, 'C5', 'eighth'), mn(2, 'Db5', 'quarter')],
+        [mn(0, 'Eb2', 'quarter'), mn(1, ['Bb2', 'G3'], 'quarter'), mn(2, ['Bb2', 'G3'], 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'C5', 'half')],
+        [mn(0, 'Ab2', 'quarter'), mn(1, ['Eb3', 'Ab3'], 'quarter')],
+        [mr(2, 'quarter')],
+        [mr(2, 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'F5', 'quarter'), mn(1, 'Eb5', 'eighth'), mn(1.5, 'Db5', 'eighth'), mn(2, 'C5', 'quarter')],
+        [mn(0, 'Db3', 'quarter'), mn(1, ['Ab3', 'F4'], 'quarter'), mn(2, ['C3', 'Ab3'], 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'Bb4', 'quarter'), mn(1, 'G4', 'eighth'), mn(1.5, 'A4', 'eighth'), mn(2, 'Bb4', 'quarter')],
+        [mn(0, 'Eb3', 'quarter'), mn(1, ['G3', 'Db4'], 'quarter'), mn(2, ['Eb3', 'G3'], 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'C5', 'eighth'), mn(0.5, 'Db5', 'eighth'), mn(1, 'Eb5', 'quarter'), mn(2, 'G4', 'quarter')],
+        [mn(0, 'Ab2', 'quarter'), mn(1, 'Eb3', 'quarter'), mn(2, 'Eb2', 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, ['Ab4', 'C5', 'Ab5'], 'half', true)],
+        [mn(0, ['Ab2', 'Eb3'], 'half', true)]
+      ),
+    ],
+  },
+  {
+    id: 'wesola-polka',
+    title: 'Wesoła Polka',
+    subtitle: 'Kompozycja własna • Skoczna polka 2/4 z ósemkami i pauzami w G-dur',
+    difficulty: 'Łatwa',
+    keySignature: 'G Major',
+    timeSignature: { numerator: 2, denominator: 4 },
+    bpm: 102,
+    maxNotesPerBeat: 3,
+    usesAccidentals: false,
+    measures: [
+      composeMeasure(
+        [mn(0, 'D5', 'eighth'), mn(0.5, 'B4', 'eighth'), mn(1, 'G4', 'quarter')],
+        [mn(0, 'G2', 'quarter'), mn(1, ['B3', 'D4'], 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'A4', 'eighth'), mn(0.5, 'B4', 'eighth'), mn(1, 'C5', 'quarter')],
+        [mn(0, 'D3', 'quarter'), mn(1, ['F#3', 'C4'], 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'D5', 'eighth'), mn(0.5, 'C5', 'eighth'), mn(1, 'B4', 'eighth'), mn(1.5, 'A4', 'eighth')],
+        [mn(0, 'G2', 'quarter'), mn(1, 'D3', 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'B4', 'quarter')],
+        [mn(0, 'G2', 'quarter'), mn(1, 'D3', 'quarter')],
+        [mr(1, 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'E5', 'eighth'), mn(0.5, 'C5', 'eighth'), mn(1, 'A4', 'quarter')],
+        [mn(0, 'C3', 'quarter'), mn(1, ['E3', 'G3'], 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'D5', 'eighth'), mn(0.5, 'B4', 'eighth'), mn(1, 'G4', 'quarter')],
+        [mn(0, 'G2', 'quarter'), mn(1, ['B2', 'D3'], 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'A4', 'eighth'), mn(0.5, 'B4', 'eighth'), mn(1, 'C5', 'eighth'), mn(1.5, 'F#4', 'eighth')],
+        [mn(0, 'D3', 'quarter'), mn(1, 'D2', 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'G4', 'half')],
+        [mn(0, ['G2', 'D3'], 'half')]
+      ),
+    ],
+  },
+  {
+    id: 'lesna-kolysanka',
+    title: 'Leśna Kołysanka',
+    subtitle: 'Kompozycja własna • Spokojne 3/4 wprowadzające czytanie trzech bemoli (E♭-dur)',
+    difficulty: 'Łatwa',
+    keySignature: 'Eb Major',
+    timeSignature: { numerator: 3, denominator: 4 },
+    bpm: 76,
+    maxNotesPerBeat: 3,
+    usesAccidentals: false,
+    measures: [
+      composeMeasure(
+        [mn(0, 'G4', 'half'), mn(2, 'Bb4', 'quarter')],
+        [mn(0, 'Eb3', 'half', true)]
+      ),
+      composeMeasure(
+        [mn(0, 'Ab4', 'quarter'), mn(1, 'G4', 'eighth'), mn(1.5, 'F4', 'eighth'), mn(2, 'Eb4', 'quarter')],
+        [mn(0, 'Bb2', 'half'), mn(2, 'G2', 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'F4', 'half'), mn(2, 'G4', 'quarter')],
+        [mn(0, 'Ab2', 'half'), mn(2, 'Eb3', 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'Bb4', 'half', true)],
+        [mn(0, 'Eb3', 'half')],
+        [],
+        [mr(2, 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'C5', 'quarter'), mn(1, 'Bb4', 'eighth'), mn(1.5, 'Ab4', 'eighth'), mn(2, 'G4', 'quarter')],
+        [mn(0, 'Ab2', 'half'), mn(2, 'Eb3', 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'F4', 'half'), mn(2, 'Eb4', 'quarter')],
+        [mn(0, 'Bb2', 'half'), mn(2, 'G2', 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'F4', 'quarter'), mn(1, 'G4', 'quarter'), mn(2, 'F4', 'quarter')],
+        [mn(0, 'Ab2', 'half'), mn(2, 'Bb2', 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'Eb4', 'half', true)],
+        [mn(0, ['Eb2', 'Bb2'], 'half', true)]
+      ),
+    ],
+  },
+  {
+    id: 'marsz-malego-krola',
+    title: 'Marsz Małego Króla',
+    subtitle: 'Kompozycja własna • Prosty marsz 4/4 z całymi nutami, półnutami i ósemkami w A-dur',
+    difficulty: 'Łatwa',
+    keySignature: 'A Major',
+    timeSignature: { numerator: 4, denominator: 4 },
+    bpm: 88,
+    maxNotesPerBeat: 3,
+    usesAccidentals: false,
+    measures: [
+      composeMeasure(
+        [mn(0, 'A4', 'half'), mn(2, 'C#5', 'quarter'), mn(3, 'E5', 'quarter')],
+        [mn(0, ['A2', 'E3'], 'whole')]
+      ),
+      composeMeasure(
+        [mn(0, 'D5', 'eighth'), mn(0.5, 'C#5', 'eighth'), mn(1, 'B4', 'quarter'), mn(2, 'A4', 'half')],
+        [mn(0, 'D3', 'half'), mn(2, 'A2', 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'B4', 'quarter'), mn(1, 'C#5', 'quarter'), mn(2, 'D5', 'eighth'), mn(2.5, 'E5', 'eighth'), mn(3, 'C#5', 'quarter')],
+        [mn(0, 'E2', 'half'), mn(2, 'A2', 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'B4', 'half', true)],
+        [mn(0, ['E2', 'B2'], 'half')],
+        [mr(3, 'quarter')],
+        [mr(2, 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'C#5', 'quarter'), mn(1, 'E5', 'quarter'), mn(2, 'F#5', 'half')],
+        [mn(0, 'A2', 'half'), mn(2, 'D3', 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'E5', 'eighth'), mn(0.5, 'D5', 'eighth'), mn(1, 'C#5', 'quarter'), mn(2, 'B4', 'half')],
+        [mn(0, 'A2', 'half'), mn(2, 'E2', 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'A4', 'quarter'), mn(1, 'B4', 'quarter'), mn(2, 'C#5', 'quarter'), mn(3, 'G#4', 'quarter')],
+        [mn(0, 'D3', 'half'), mn(2, 'E2', 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'A4', 'whole')],
+        [mn(0, ['A2', 'E3'], 'whole')]
+      ),
+    ],
+  },
+  {
+    id: 'etiuda-falujaca',
+    title: 'Etiuda Falująca',
+    subtitle: 'Kompozycja własna • Arpeggia ósemkowe w lewej ręce i śpiewna melodia w D-dur',
+    difficulty: 'Średnia',
+    keySignature: 'D Major',
+    timeSignature: { numerator: 4, denominator: 4 },
+    bpm: 96,
+    maxNotesPerBeat: 4,
+    usesAccidentals: false,
+    measures: [
+      composeMeasure(
+        [mn(0, 'F#5', 'half'), mn(2, 'E5', 'quarter', true), mn(3.5, 'D5', 'eighth')],
+        [mn(0, 'D3', 'eighth'), mn(0.5, 'A3', 'eighth'), mn(1, 'D4', 'eighth'), mn(1.5, 'A3', 'eighth'), mn(2, 'D3', 'eighth'), mn(2.5, 'A3', 'eighth'), mn(3, 'D4', 'eighth'), mn(3.5, 'A3', 'eighth')]
+      ),
+      composeMeasure(
+        [mn(0, 'B4', 'quarter'), mn(1, 'D5', 'eighth'), mn(1.5, 'B4', 'eighth'), mn(2, 'A4', 'half')],
+        [mn(0, 'G2', 'eighth'), mn(0.5, 'D3', 'eighth'), mn(1, 'G3', 'eighth'), mn(1.5, 'D3', 'eighth'), mn(2, 'D3', 'eighth'), mn(2.5, 'A3', 'eighth'), mn(3, 'F#3', 'eighth'), mn(3.5, 'A3', 'eighth')]
+      ),
+      composeMeasure(
+        [mn(0, 'G4', 'quarter'), mn(1, 'A4', 'sixteenth'), mn(1.25, 'B4', 'sixteenth'), mn(1.5, 'A4', 'eighth'), mn(2, 'F#4', 'quarter'), mn(3, 'A4', 'quarter')],
+        [mn(0, 'E2', 'half'), mn(2, 'D3', 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'E4', 'half', true)],
+        [mn(0, 'A2', 'eighth'), mn(0.5, 'E3', 'eighth'), mn(1, 'A3', 'half')],
+        [mr(3, 'quarter')],
+        [mr(3, 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'A4', 'quarter', true), mn(1.5, 'B4', 'eighth'), mn(2, 'C#5', 'quarter'), mn(3, 'D5', 'quarter')],
+        [mn(0, 'A2', 'eighth'), mn(0.5, 'E3', 'eighth'), mn(1, 'A3', 'eighth'), mn(1.5, 'E3', 'eighth'), mn(2, 'A2', 'eighth'), mn(2.5, 'E3', 'eighth'), mn(3, 'G3', 'eighth'), mn(3.5, 'E3', 'eighth')]
+      ),
+      composeMeasure(
+        [mn(0, 'E5', 'quarter'), mn(1, 'F#5', 'eighth'), mn(1.5, 'G5', 'eighth'), mn(2, 'F#5', 'half')],
+        [mn(0, 'D3', 'half'), mn(2, 'B2', 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'E5', 'eighth'), mn(0.5, 'D5', 'eighth'), mn(1, 'C#5', 'eighth'), mn(1.5, 'B4', 'eighth'), mn(2, 'A4', 'quarter'), mn(3, 'C#5', 'quarter')],
+        [mn(0, 'G2', 'half'), mn(2, 'A2', 'half')]
+      ),
+      composeMeasure(
+        [mn(0, ['F#4', 'D5'], 'whole')],
+        [mn(0, ['D2', 'A2'], 'whole')]
+      ),
+    ],
+  },
+  {
+    id: 'romans-o-zmierzchu',
+    title: 'Romans o Zmierzchu',
+    subtitle: 'Kompozycja własna • Romantyczne 6/8 w g-moll z dźwiękami F♯ i C♯',
+    difficulty: 'Średnia',
+    keySignature: 'Bb Major',
+    timeSignature: { numerator: 6, denominator: 8 },
+    bpm: 76,
+    maxNotesPerBeat: 5,
+    usesAccidentals: true,
+    measures: [
+      composeMeasure(
+        [mn(0, 'D5', 'quarter', true), mn(1.5, 'Bb4', 'quarter'), mn(2.5, 'G4', 'eighth')],
+        [mn(0, 'G2', 'eighth'), mn(0.5, 'D3', 'eighth'), mn(1, 'Bb3', 'eighth'), mn(1.5, 'G2', 'eighth'), mn(2, 'D3', 'eighth'), mn(2.5, 'Bb3', 'eighth')]
+      ),
+      composeMeasure(
+        [mn(0, 'A4', 'quarter'), mn(1, 'Bb4', 'eighth'), mn(1.5, 'F#4', 'quarter', true)],
+        [mn(0, 'D3', 'eighth'), mn(0.5, 'A3', 'eighth'), mn(1, 'C4', 'eighth'), mn(1.5, 'D2', 'quarter', true)]
+      ),
+      composeMeasure(
+        [mn(0, 'G4', 'eighth'), mn(0.5, 'A4', 'eighth'), mn(1, 'Bb4', 'eighth'), mn(1.5, 'C5', 'quarter'), mn(2.5, 'D5', 'eighth')],
+        [mn(0, 'G2', 'quarter', true), mn(1.5, 'Eb3', 'quarter', true)]
+      ),
+      composeMeasure(
+        [mn(0, 'A4', 'half', true)],
+        [mn(0, ['D3', 'F#3'], 'quarter', true), mn(1.5, 'D2', 'quarter', true)]
+      ),
+      composeMeasure(
+        [mn(0, 'Eb5', 'quarter', true), mn(1.5, 'D5', 'quarter'), mn(2.5, 'C#5', 'eighth')],
+        [mn(0, 'C3', 'quarter', true), mn(1.5, 'A2', 'quarter', true)]
+      ),
+      composeMeasure(
+        [mn(0, 'D5', 'quarter'), mn(1, 'Bb4', 'eighth'), mn(1.5, 'G4', 'quarter', true)],
+        [mn(0, 'G2', 'quarter', true), mn(1.5, 'Bb2', 'quarter', true)]
+      ),
+      composeMeasure(
+        [mn(0, 'C5', 'eighth'), mn(0.5, 'Bb4', 'eighth'), mn(1, 'A4', 'eighth'), mn(1.5, 'G4', 'quarter'), mn(2.5, 'F#4', 'eighth')],
+        [mn(0, 'C3', 'quarter', true), mn(1.5, 'D3', 'quarter', true)]
+      ),
+      composeMeasure(
+        [mn(0, ['G4', 'Bb4', 'D5'], 'half', true)],
+        [mn(0, ['G2', 'D3'], 'half', true)]
+      ),
+    ],
+  },
+  {
+    id: 'ragtime-junior',
+    title: 'Ragtime Junior',
+    subtitle: 'Kompozycja własna • Przystępne synkopy i chwyty jazzowe w 2/4 (C-dur)',
+    difficulty: 'Średnia',
+    keySignature: 'C Major',
+    timeSignature: { numerator: 2, denominator: 4 },
+    bpm: 98,
+    maxNotesPerBeat: 4,
+    usesAccidentals: true,
+    measures: [
+      composeMeasure(
+        [mn(0, 'E4', 'eighth'), mn(0.5, 'G4', 'eighth'), mn(1, 'C5', 'eighth'), mn(1.5, 'Eb5', 'eighth')],
+        [mn(0, 'C3', 'quarter'), mn(1, ['E3', 'G3'], 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'E5', 'eighth'), mn(0.5, 'C5', 'eighth'), mn(1, 'A4', 'quarter')],
+        [mn(0, 'F2', 'quarter'), mn(1, ['C3', 'A3'], 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'D5', 'sixteenth'), mn(0.25, 'C5', 'sixteenth'), mn(0.5, 'B4', 'eighth'), mn(1, 'A4', 'eighth'), mn(1.5, 'G4', 'eighth')],
+        [mn(0, 'G2', 'quarter'), mn(1, ['D3', 'F3'], 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'E4', 'quarter')],
+        [mn(0, 'C3', 'quarter'), mn(1, 'G2', 'quarter')],
+        [mr(1, 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'F#4', 'eighth'), mn(0.5, 'G4', 'eighth'), mn(1, 'A4', 'eighth'), mn(1.5, 'C5', 'eighth')],
+        [mn(0, 'D3', 'quarter'), mn(1, ['F#3', 'C4'], 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'B4', 'eighth'), mn(0.5, 'D5', 'eighth'), mn(1, 'G4', 'quarter')],
+        [mn(0, 'G2', 'quarter'), mn(1, ['D3', 'B3'], 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'Eb5', 'eighth'), mn(0.5, 'E5', 'sixteenth'), mn(0.75, 'C5', 'sixteenth'), mn(1, 'A4', 'eighth'), mn(1.5, 'B4', 'eighth')],
+        [mn(0, 'C3', 'quarter'), mn(1, 'G2', 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, ['E4', 'C5'], 'half')],
+        [mn(0, ['C2', 'C3'], 'half')]
+      ),
+    ],
+  },
 ];
+

@@ -9,9 +9,10 @@ import { Piano } from './components/Piano';
 import { Staff } from './components/Staff';
 import { audioService } from './services/audioService';
 import { audioInputService, AudioInputStatus, AudioInputSource, MicCalibrationConfig, DEFAULT_MIC_CALIBRATION, MIC_CALIBRATION_PRESETS, LearnCalibrationReport } from './services/audioInputService';
+import { wakeLockService } from './services/wakeLockService';
 import { MELODIES, ALL_MELODY_KEYS, MelodyDefinition, MelodyDifficulty, MelodyKeySignature, CompiledMelodyRest, NoteDuration, compileMelodyMeasureWithRests, countMelodyTotalNotes, getMelodyEffectiveUsesAccidentals } from './data/melodies';
 import { parseMidiArrayBuffer, buildMelodyFromParsedMidi, ParsedMidiData, MidiQuantizeGrid, MidiHandSplitMode } from './services/midiFileParser';
-import { Play, Pause, RotateCcw, Settings, Music, Trophy, Clock, Sun, Moon, Volume2, VolumeX, TrendingUp, History, Calendar, Trash2, X, SlidersHorizontal, Plus, ChevronDown, ChevronUp, Mic, MicOff, Radio, SkipForward, Lightbulb, HelpCircle, Info, CheckCircle2, Download, Smartphone, Laptop, Wifi, WifiOff, ArrowUp, ArrowDown, ArrowRight, Target, CheckSquare, Square, Filter, FilterX, MoreVertical, ListMusic, RotateCw, Sparkles, Upload, PanelRightClose, PanelRightOpen } from 'lucide-react';
+import { Play, Pause, RotateCcw, Settings, Music, Trophy, Clock, Sun, Moon, Volume2, VolumeX, TrendingUp, History, Calendar, Trash2, X, SlidersHorizontal, Plus, ChevronDown, ChevronUp, Mic, MicOff, Radio, SkipForward, Lightbulb, HelpCircle, Info, CheckCircle2, Download, Smartphone, Laptop, Wifi, WifiOff, ArrowUp, ArrowDown, ArrowRight, Target, CheckSquare, Square, Filter, FilterX, MoreVertical, ListMusic, RotateCw, Sparkles, Upload, PanelRightClose, PanelRightOpen, PanelBottomClose, PanelBottomOpen } from 'lucide-react';
 
 interface Note {
   id: number;
@@ -833,6 +834,10 @@ export default function App() {
   const melodyMeasureIndexRef = useRef<number>(0);
   const melodyMistakesRef = useRef<number>(0);
   const [melodyDifficultyFilter, setMelodyDifficultyFilter] = useState<'Wszystkie' | MelodyDifficulty>('Wszystkie');
+  const melodiesScrollContainerRef = useRef<HTMLDivElement>(null);
+  const melodyItemRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const wasMelodiesTabOpenRef = useRef<boolean>(false);
+  const pendingScrollToMelodyRef = useRef<boolean>(false);
   const [melodyBestPace, setMelodyBestPace] = useState<Record<string, number>>(() => {
     try {
       const saved = localStorage.getItem('piano_melody_best_pace');
@@ -891,8 +896,66 @@ export default function App() {
   }, [showSettingsModal]);
 
   useEffect(() => {
+    const isMelodiesTabOpen = showSettingsModal && settingsModalTab === 'melodies';
+    const justEnteredMelodiesTab = isMelodiesTabOpen && !wasMelodiesTabOpenRef.current;
+    wasMelodiesTabOpenRef.current = isMelodiesTabOpen;
+
+    if (justEnteredMelodiesTab) {
+      pendingScrollToMelodyRef.current = true;
+      const targetId = activeMelody?.id || selectedMelodyId;
+      const targetMelody = allMelodies.find(m => m.id === targetId);
+      if (
+        targetMelody &&
+        melodyDifficultyFilter !== 'Wszystkie' &&
+        targetMelody.difficulty !== melodyDifficultyFilter
+      ) {
+        setMelodyDifficultyFilter('Wszystkie');
+        return;
+      }
+    }
+
+    if (!isMelodiesTabOpen || !pendingScrollToMelodyRef.current) return;
+
+    const targetId = activeMelody?.id || selectedMelodyId;
+    let innerRaf = 0;
+    const outerRaf = requestAnimationFrame(() => {
+      innerRaf = requestAnimationFrame(() => {
+        const container = melodiesScrollContainerRef.current;
+        const targetEl = targetId ? melodyItemRefs.current[targetId] : null;
+        if (container && targetEl) {
+          const desiredTop =
+            targetEl.offsetTop - container.clientHeight / 2 + targetEl.clientHeight / 2;
+          container.scrollTop = Math.max(0, desiredTop);
+        }
+        pendingScrollToMelodyRef.current = false;
+      });
+    });
+
+    return () => {
+      cancelAnimationFrame(outerRaf);
+      if (innerRaf) cancelAnimationFrame(innerRaf);
+    };
+  }, [showSettingsModal, settingsModalTab, melodyDifficultyFilter, activeMelody?.id, selectedMelodyId, allMelodies]);
+
+  useEffect(() => {
     isListeningModeRef.current = audioInputStatus.isMicActive || audioInputStatus.isMidiConnected;
   }, [audioInputStatus.isMicActive, audioInputStatus.isMidiConnected]);
+
+  // Keep screen awake whenever listening mode (Mic or MIDI) or active playing session is running
+  useEffect(() => {
+    const shouldKeepAwake = audioInputStatus.isMicActive || audioInputStatus.isMidiConnected || isPlaying;
+    if (shouldKeepAwake) {
+      wakeLockService.enable();
+    } else {
+      wakeLockService.disable();
+    }
+  }, [audioInputStatus.isMicActive, audioInputStatus.isMidiConnected, isPlaying]);
+
+  useEffect(() => {
+    return () => {
+      wakeLockService.disable();
+    };
+  }, []);
 
   // Pitch Calibration & Remapping State
   const [transposeOffset, setTransposeOffset] = useState<number>(() => {
@@ -1035,43 +1098,6 @@ export default function App() {
     correctHitsRef.current = correctHits;
   }, [startDateTime, score, isPlaying, correctHits]);
 
-  // Screen Wake Lock API to prevent screen dimming/sleeping when listening mode (mic/MIDI) or playing session is active
-  useEffect(() => {
-    let wakeLockSentinel: any = null;
-    const shouldKeepAwake = audioInputStatus.isMicActive || audioInputStatus.isMidiConnected || isPlaying;
-
-    const requestWakeLock = async () => {
-      if ('wakeLock' in navigator && shouldKeepAwake) {
-        try {
-          if (!wakeLockSentinel || wakeLockSentinel.released) {
-            wakeLockSentinel = await (navigator as any).wakeLock.request('screen');
-          }
-        } catch (err) {
-          // Ignore error if wake lock fails or is unsupported/rejected
-        }
-      }
-    };
-
-    if (shouldKeepAwake) {
-      requestWakeLock();
-    }
-
-    const handleVisibilityChange = () => {
-      if (document.visibilityState === 'visible' && (audioInputStatus.isMicActive || audioInputStatus.isMidiConnected || isPlaying)) {
-        requestWakeLock();
-      }
-    };
-
-    document.addEventListener('visibilitychange', handleVisibilityChange);
-
-    return () => {
-      document.removeEventListener('visibilitychange', handleVisibilityChange);
-      if (wakeLockSentinel) {
-        wakeLockSentinel.release().catch(() => {});
-      }
-    };
-  }, [audioInputStatus.isMicActive, audioInputStatus.isMidiConnected, isPlaying]);
-
   useEffect(() => {
     const handleUnload = () => {
       const isPlayingVal = isPlayingRef.current;
@@ -1126,6 +1152,7 @@ export default function App() {
   }, []);
 
   const [isCompact, setIsCompact] = useState(false);
+  const [isShortLandscape, setIsShortLandscape] = useState(false);
   const [isLandscape, setIsLandscape] = useState(false);
   const [isLandscapeHudCollapsed, setIsLandscapeHudCollapsed] = useState<boolean>(() => {
     return localStorage.getItem('piano_landscape_hud_collapsed') === 'true';
@@ -1133,6 +1160,12 @@ export default function App() {
   useEffect(() => {
     localStorage.setItem('piano_landscape_hud_collapsed', String(isLandscapeHudCollapsed));
   }, [isLandscapeHudCollapsed]);
+  const [hidePianoInListeningMode, setHidePianoInListeningMode] = useState<boolean>(() => {
+    return localStorage.getItem('piano_hide_keyboard_in_listening') === 'true';
+  });
+  useEffect(() => {
+    localStorage.setItem('piano_hide_keyboard_in_listening', String(hidePianoInListeningMode));
+  }, [hidePianoInListeningMode]);
   const [soundEnabled, setSoundEnabled] = useState<boolean>(() => {
     const saved = localStorage.getItem('piano_sound_enabled');
     return saved !== null ? saved === 'true' : true;
@@ -1680,16 +1713,20 @@ export default function App() {
 
   useEffect(() => {
     const compactMql = window.matchMedia('(min-width: 768px) and (orientation: landscape), (max-height: 540px) and (orientation: landscape)');
+    const shortLandscapeMql = window.matchMedia('(max-height: 540px) and (orientation: landscape)');
     const landscapeMql = window.matchMedia('(orientation: landscape) and (min-width: 560px)');
     const checkViewport = () => {
       setIsCompact(compactMql.matches);
+      setIsShortLandscape(shortLandscapeMql.matches);
       setIsLandscape(landscapeMql.matches);
     };
     checkViewport();
     compactMql.addEventListener('change', checkViewport);
+    shortLandscapeMql.addEventListener('change', checkViewport);
     landscapeMql.addEventListener('change', checkViewport);
     return () => {
       compactMql.removeEventListener('change', checkViewport);
+      shortLandscapeMql.removeEventListener('change', checkViewport);
       landscapeMql.removeEventListener('change', checkViewport);
     };
   }, []);
@@ -3159,6 +3196,71 @@ const getPitchClass = (p: string): number | null => {
     audioInputService.initMidi();
   }, []);
 
+  // Provide active multi-note beat pitches to audioInputService for target-guided chord verification
+  useEffect(() => {
+    if (
+      !isPlaying ||
+      showHistory ||
+      showAudioInputModal ||
+      keyChangeAlert ||
+      melodyCompletionSummary ||
+      recordsPoolExhaustedSummary
+    ) {
+      audioInputService.setExpectedBeatPitches([]);
+      return;
+    }
+
+    const notesInBeat = notes.filter(n => n.beatIndex === currentBeat);
+    const hasUnplayed = notesInBeat.some(n => !n.isHit);
+    if (!hasUnplayed || notesInBeat.length < 2) {
+      audioInputService.setExpectedBeatPitches([]);
+      return;
+    }
+
+    const rawExpected: string[] = [];
+    for (const n of notesInBeat) {
+      const target = n.actualPitch;
+      let matchedCustom = false;
+      for (const [rawKey, mappedVal] of Object.entries(customPitchMap)) {
+        if (mappedVal === target) {
+          rawExpected.push(rawKey);
+          matchedCustom = true;
+        }
+      }
+      if (!matchedCustom) {
+        if (transposeOffset !== 0) {
+          const noteName = target.replace(/-?\d+$/, '');
+          const octMatch = target.match(/-?\d+$/);
+          const octave = parseInt(octMatch ? octMatch[0] : '4', 10);
+          const idx = CHROMATIC_NOTE_NAMES.indexOf(noteName);
+          if (idx !== -1) {
+            const rawMidi = (octave + 1) * 12 + idx - transposeOffset;
+            if (rawMidi >= 0 && rawMidi <= 127) {
+              const rawName = CHROMATIC_NOTE_NAMES[rawMidi % 12];
+              const rawOctave = Math.floor(rawMidi / 12) - 1;
+              rawExpected.push(`${rawName}${rawOctave}`);
+              continue;
+            }
+          }
+        }
+        rawExpected.push(target);
+      }
+    }
+
+    audioInputService.setExpectedBeatPitches(rawExpected);
+  }, [
+    notes,
+    currentBeat,
+    isPlaying,
+    showHistory,
+    showAudioInputModal,
+    keyChangeAlert,
+    melodyCompletionSummary,
+    recordsPoolExhaustedSummary,
+    transposeOffset,
+    customPitchMap
+  ]);
+
   const resetGame = () => {
     saveSessionToHistory();
     setScore(0);
@@ -3241,6 +3343,8 @@ const getPitchClass = (p: string): number | null => {
       setActiveDurationMs(0);
       activeDurationMsRef.current = 0;
     } else {
+      // Enable wake lock synchronously within click handler to retain user activation
+      wakeLockService.enable();
       if (!startTime) {
         const now = new Date();
         setStartTime(now.toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
@@ -3525,6 +3629,10 @@ const getPitchClass = (p: string): number | null => {
       )
     : 0;
 
+  const isListeningActive = audioInputStatus.isMicActive || audioInputStatus.isMidiConnected;
+  const isPianoHidden = isListeningActive && hidePianoInListeningMode;
+  const staffIsCompact = isPianoHidden ? isShortLandscape : isCompact;
+
   return (
     <div className={`h-[100dvh] font-sans flex flex-col items-center overflow-hidden transition-all duration-500 w-full ${isDarkMode ? 'bg-zinc-950 text-zinc-100' : 'bg-neutral-50 text-neutral-900'} ${isCompact ? 'p-1' : 'p-1.5 sm:p-2 md:p-4'}`}>
       {!isLandscape && (
@@ -3683,7 +3791,7 @@ const getPitchClass = (p: string): number | null => {
             </button>
 
             {/* Skip Beat Button (only in listening mode during play) */}
-            {isPlaying && (audioInputStatus.isMicActive || audioInputStatus.isMidiConnected) && (
+            {isPlaying && isListeningActive && (
               <button
                 type="button"
                 onClick={skipCurrentBeat}
@@ -4003,6 +4111,23 @@ const getPitchClass = (p: string): number | null => {
 
         {/* Staff Section */}
         <section className={`relative flex-1 min-w-0 min-h-0 rounded-xl transition-shadow duration-300 w-full ${keyChangeAlert ? 'ring-4 ring-amber-400 shadow-[0_0_25px_rgba(245,158,11,0.45)]' : ''}`}>
+          {/* Tiny Top-Left Hide/Show On-Screen Piano Toggle in Listening Mode */}
+          {isListeningActive && (
+            <button
+              type="button"
+              onClick={() => setHidePianoInListeningMode(prev => !prev)}
+              className={`absolute top-1.5 left-1.5 z-30 p-1 rounded-lg border shadow-xs backdrop-blur-xs transition-all cursor-pointer opacity-70 hover:opacity-100 active:scale-95 ${
+                hidePianoInListeningMode
+                  ? (isDarkMode ? 'bg-blue-950/80 border-blue-500/60 text-blue-300' : 'bg-blue-50/90 border-blue-400 text-blue-700')
+                  : (isDarkMode ? 'bg-zinc-900/80 border-zinc-700/70 text-zinc-400 hover:text-zinc-100' : 'bg-white/85 border-neutral-200 text-neutral-500 hover:text-neutral-900')
+              }`}
+              title={hidePianoInListeningMode ? 'Pokaż klawiaturę pianina' : 'Schowaj klawiaturę pianina (większe pięciolinie)'}
+              aria-label={hidePianoInListeningMode ? 'Pokaż klawiaturę' : 'Schowaj klawiaturę'}
+            >
+              {hidePianoInListeningMode ? <PanelBottomOpen size={12} /> : <PanelBottomClose size={12} />}
+            </button>
+          )}
+
           {/* Compact Corner Pill in Landscape when side HUD is collapsed */}
           {isLandscape && isLandscapeHudCollapsed && (
             <div className={`absolute top-1.5 right-1.5 z-30 flex items-center gap-1 px-1.5 py-1 rounded-xl border shadow-md ${
@@ -4091,11 +4216,12 @@ const getPitchClass = (p: string): number | null => {
             timeSignature={activeMelody?.timeSignature}
             currentBeat={currentBeat}
             keySignature={activeKeySignature}
-            isCompact={isCompact}
+            isCompact={staffIsCompact}
             measureId={measureId}
             isDarkMode={isDarkMode}
-            isListeningMode={audioInputStatus.isMicActive || audioInputStatus.isMidiConnected}
+            isListeningMode={isListeningActive}
             maxNotes={activeMaxNotes}
+            expandToFill={isPianoHidden}
           />
 
           {/* Key Signature Change Announcement Overlay - covers full staff to hide notes until dismissed */}
@@ -4480,7 +4606,7 @@ const getPitchClass = (p: string): number | null => {
                   )}
                 </button>
 
-                {isPlaying && (audioInputStatus.isMicActive || audioInputStatus.isMidiConnected) && (
+                {isPlaying && isListeningActive && (
                   <button
                     type="button"
                     onClick={skipCurrentBeat}
@@ -4706,16 +4832,18 @@ const getPitchClass = (p: string): number | null => {
         )}
         </div>
 
-        {/* Piano Section */}
-        <section className="w-full relative shrink-0">
-          <Piano
-            onNotePress={handlePianoPress}
-            activeNotes={activePianoNotes}
-            ledgerLines={activeMelody && (ledgerLines === 1 || ledgerLines === '1') ? '2' : ledgerLines}
-            isCompact={isCompact}
-            isDarkMode={isDarkMode}
-          />
-        </section>
+        {/* Piano Section (hidden when user chooses full-screen staves in listening mode) */}
+        {!isPianoHidden && (
+          <section className="w-full relative shrink-0">
+            <Piano
+              onNotePress={handlePianoPress}
+              activeNotes={activePianoNotes}
+              ledgerLines={activeMelody && (ledgerLines === 1 || ledgerLines === '1') ? '2' : ledgerLines}
+              isCompact={isCompact}
+              isDarkMode={isDarkMode}
+            />
+          </section>
+        )}
       </main>
 
       {/* History Dialog Overlay */}
@@ -5868,6 +5996,35 @@ const getPitchClass = (p: string): number | null => {
               </div>
 
               <div className="mt-4 space-y-4">
+                {/* Full-Screen Staves Toggle (Hide On-Screen Piano in Listening Mode) */}
+                <label className={`flex items-center justify-between gap-3 p-3.5 rounded-xl border cursor-pointer transition-all ${
+                  hidePianoInListeningMode
+                    ? (isDarkMode ? 'bg-blue-950/35 border-blue-500/45 text-blue-100' : 'bg-blue-50/90 border-blue-300 text-blue-950')
+                    : (isDarkMode ? 'bg-zinc-950/40 border-zinc-800 text-zinc-200' : 'bg-neutral-50 border-neutral-200 text-neutral-800')
+                }`}>
+                  <div className="flex items-start gap-2.5 min-w-0">
+                    {hidePianoInListeningMode ? (
+                      <PanelBottomClose size={18} className="text-blue-500 shrink-0 mt-0.5" />
+                    ) : (
+                      <PanelBottomOpen size={18} className="text-neutral-400 shrink-0 mt-0.5" />
+                    )}
+                    <div className="min-w-0">
+                      <div className="text-xs sm:text-sm font-bold leading-snug">
+                        Ukryj klawiaturę pianina w trybie słuchania
+                      </div>
+                      <div className="text-[11px] text-neutral-500 dark:text-zinc-400 leading-snug mt-0.5">
+                        Gdy grasz na prawdziwym instrumencie, pięciolinie zajmują cały ekran — szczególnie czytelne w poziomie.
+                      </div>
+                    </div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={hidePianoInListeningMode}
+                    onChange={(e) => setHidePianoInListeningMode(e.target.checked)}
+                    className="w-4 h-4 accent-blue-600 rounded shrink-0 cursor-pointer"
+                  />
+                </label>
+
                 {/* Microphone Section */}
                 <div className={`p-4 rounded-xl border transition-all ${
                   audioInputStatus.isMicActive
@@ -5884,8 +6041,16 @@ const getPitchClass = (p: string): number | null => {
                       onClick={async () => {
                         if (audioInputStatus.isMicActive) {
                           audioInputService.stopMicrophone();
+                          if (!audioInputStatus.isMidiConnected && !isPlaying) {
+                            wakeLockService.disable();
+                          }
                         } else {
-                          await audioInputService.startMicrophone();
+                          // Call synchronously before awaiting getUserMedia to keep user gesture token
+                          wakeLockService.enable();
+                          const started = await audioInputService.startMicrophone();
+                          if (!started && !audioInputStatus.isMidiConnected && !isPlaying) {
+                            wakeLockService.disable();
+                          }
                         }
                       }}
                       className={`px-3 py-1 text-xs font-bold rounded-full transition-all ${
@@ -7706,7 +7871,7 @@ const getPitchClass = (p: string): number | null => {
 
               {/* Scrollable Body */}
               {settingsModalTab === 'melodies' ? (
-                <div className="p-4 overflow-y-auto space-y-3 custom-scrollbar">
+                <div ref={melodiesScrollContainerRef} className="relative p-4 overflow-y-auto space-y-3 custom-scrollbar">
                   {/* MIDI Import Bar & Hidden Input */}
                   <input
                     ref={midiFileInputRef}
@@ -7963,6 +8128,7 @@ const getPitchClass = (p: string): number | null => {
                   <div className="space-y-2">
                     {allMelodies.filter(m => melodyDifficultyFilter === 'Wszystkie' || m.difficulty === melodyDifficultyFilter).map((melody) => {
                       const isActive = activeMelody?.id === melody.id;
+                      const isLastSelected = !isActive && selectedMelodyId === melody.id;
                       const chosenKey = getMelodyTargetKey(melody, melodyKeyOverrides);
                       const isTransposed = chosenKey !== melody.keySignature;
                       const recKey = getMelodyRecordKey(melody.id, chosenKey, melody.keySignature);
@@ -7972,6 +8138,9 @@ const getPitchClass = (p: string): number | null => {
                       return (
                         <div
                           key={melody.id}
+                          ref={(el) => {
+                            melodyItemRefs.current[melody.id] = el;
+                          }}
                           role="button"
                           tabIndex={0}
                           onClick={() => handleSelectMelody(melody.id)}
@@ -7984,6 +8153,8 @@ const getPitchClass = (p: string): number | null => {
                           className={`w-full text-left p-3 rounded-xl border transition-all cursor-pointer flex items-start justify-between gap-3 ${
                             isActive
                               ? (isDarkMode ? 'bg-indigo-950/50 border-indigo-500 ring-1 ring-indigo-500/40' : 'bg-indigo-50 border-indigo-400 ring-1 ring-indigo-300')
+                              : isLastSelected
+                              ? (isDarkMode ? 'bg-indigo-950/20 border-indigo-500/50 hover:border-indigo-400 hover:bg-zinc-900' : 'bg-indigo-50/40 border-indigo-300 hover:border-indigo-400 hover:bg-white')
                               : (isDarkMode ? 'bg-zinc-950 border-zinc-800 hover:border-zinc-700 hover:bg-zinc-900' : 'bg-neutral-50 border-neutral-200 hover:border-neutral-300 hover:bg-white')
                           }`}
                         >
@@ -8000,6 +8171,13 @@ const getPitchClass = (p: string): number | null => {
                               {isActive && (
                                 <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded-full bg-indigo-600 text-white">
                                   Aktywna
+                                </span>
+                              )}
+                              {isLastSelected && (
+                                <span className={`text-[9px] font-bold uppercase px-1.5 py-0.5 rounded-full ${
+                                  isDarkMode ? 'bg-indigo-500/20 text-indigo-300' : 'bg-indigo-100 text-indigo-700'
+                                }`}>
+                                  Ostatnia
                                 </span>
                               )}
                               <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full ${
