@@ -1,3 +1,5 @@
+import { EXTRA_MELODIES } from './melodiesExtra';
+
 export type MelodyDifficulty = 'Łatwa' | 'Średnia' | 'Zaawansowana';
 
 export type MelodyKeySignature =
@@ -4111,5 +4113,6 @@ export const MELODIES: MelodyDefinition[] = [
       ),
     ],
   },
+  ...EXTRA_MELODIES,
 ];
 

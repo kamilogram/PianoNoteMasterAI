@@ -12,7 +12,7 @@ import { audioInputService, AudioInputStatus, AudioInputSource, MicCalibrationCo
 import { wakeLockService } from './services/wakeLockService';
 import { MELODIES, ALL_MELODY_KEYS, MelodyDefinition, MelodyDifficulty, MelodyKeySignature, CompiledMelodyRest, NoteDuration, compileMelodyMeasureWithRests, countMelodyTotalNotes, getMelodyEffectiveUsesAccidentals } from './data/melodies';
 import { parseMidiArrayBuffer, buildMelodyFromParsedMidi, ParsedMidiData, MidiQuantizeGrid, MidiHandSplitMode } from './services/midiFileParser';
-import { Play, Pause, RotateCcw, Settings, Music, Trophy, Clock, Sun, Moon, Volume2, VolumeX, TrendingUp, History, Calendar, Trash2, X, SlidersHorizontal, Plus, ChevronDown, ChevronUp, Mic, MicOff, Radio, SkipForward, Lightbulb, HelpCircle, Info, CheckCircle2, Download, Smartphone, Laptop, Wifi, WifiOff, ArrowUp, ArrowDown, ArrowRight, Target, CheckSquare, Square, Filter, FilterX, MoreVertical, ListMusic, RotateCw, Sparkles, Upload, PanelRightClose, PanelRightOpen, PanelBottomClose, PanelBottomOpen } from 'lucide-react';
+import { Play, Pause, RotateCcw, Settings, Music, Trophy, Clock, Sun, Moon, Volume2, VolumeX, TrendingUp, History, Calendar, Trash2, X, SlidersHorizontal, Plus, ChevronDown, ChevronUp, Mic, MicOff, Radio, SkipForward, Lightbulb, HelpCircle, Info, CheckCircle2, Download, Smartphone, Laptop, Wifi, WifiOff, ArrowUp, ArrowDown, ArrowRight, Target, CheckSquare, Square, Filter, FilterX, MoreVertical, ListMusic, RotateCw, Sparkles, Upload, PanelRightClose, PanelRightOpen, PanelBottomClose, PanelBottomOpen, Shuffle } from 'lucide-react';
 
 interface Note {
   id: number;
@@ -53,6 +53,14 @@ const KEY_SIGNATURES = {
   'Ab Major': { sharps: [], flats: ['B', 'E', 'A', 'D'] },
   'Db Major': { sharps: [], flats: ['B', 'E', 'A', 'D', 'G'] },
   'Gb Major': { sharps: [], flats: ['B', 'E', 'A', 'D', 'G', 'C'] },
+};
+
+const getMelodyKeyLabel = (key: MelodyKeySignature): string => {
+  const sig = KEY_SIGNATURES[key as keyof typeof KEY_SIGNATURES];
+  if (!sig) return key;
+  if (sig.sharps.length > 0) return `${key} (${sig.sharps.length}♯)`;
+  if (sig.flats.length > 0) return `${key} (${sig.flats.length}♭)`;
+  return `${key} (0)`;
 };
 
 const NOTE_NAMES = ['C', 'D', 'E', 'F', 'G', 'A', 'B'];
@@ -802,6 +810,23 @@ export default function App() {
     }
   }, [midiPreviewParsed, midiImportTitle, midiImportKey, midiImportGrid, midiImportSplit, midiImportTrackIndices]);
 
+  const [globalMelodyKey, setGlobalMelodyKey] = useState<'original' | MelodyKeySignature>(() => {
+    try {
+      const saved = localStorage.getItem('piano_global_melody_key');
+      if (saved && ALL_MELODY_KEYS.includes(saved as MelodyKeySignature)) {
+        return saved as MelodyKeySignature;
+      }
+      return 'original';
+    } catch {
+      return 'original';
+    }
+  });
+  const globalMelodyKeyRef = useRef<'original' | MelodyKeySignature>(globalMelodyKey);
+  useEffect(() => {
+    globalMelodyKeyRef.current = globalMelodyKey;
+    localStorage.setItem('piano_global_melody_key', globalMelodyKey);
+  }, [globalMelodyKey]);
+
   const [melodyKeyOverrides, setMelodyKeyOverrides] = useState<Record<string, MelodyKeySignature>>(() => {
     try {
       const saved = localStorage.getItem('piano_melody_key_overrides');
@@ -816,10 +841,16 @@ export default function App() {
     localStorage.setItem('piano_melody_key_overrides', JSON.stringify(melodyKeyOverrides));
   }, [melodyKeyOverrides]);
 
-  const getMelodyTargetKey = useCallback((melody: MelodyDefinition, overrides = melodyKeyOverrides): MelodyKeySignature => {
+  const getMelodyTargetKey = useCallback((
+    melody: MelodyDefinition,
+    overrides = melodyKeyOverrides,
+    globalKey = globalMelodyKey
+  ): MelodyKeySignature => {
     const candidate = overrides[melody.id];
-    return candidate && ALL_MELODY_KEYS.includes(candidate) ? candidate : melody.keySignature;
-  }, [melodyKeyOverrides]);
+    if (candidate && ALL_MELODY_KEYS.includes(candidate)) return candidate;
+    if (globalKey !== 'original' && ALL_MELODY_KEYS.includes(globalKey)) return globalKey;
+    return melody.keySignature;
+  }, [melodyKeyOverrides, globalMelodyKey]);
 
   const getMelodyRecordKey = useCallback((melodyId: string, targetKey: MelodyKeySignature, originalKey: MelodyKeySignature): string => {
     return targetKey === originalKey ? melodyId : `${melodyId}__${targetKey}`;
@@ -827,13 +858,57 @@ export default function App() {
 
   const activeMelodyKey = useMemo<MelodyKeySignature | null>(() => {
     if (!activeMelody) return null;
-    return getMelodyTargetKey(activeMelody, melodyKeyOverrides);
-  }, [activeMelody, melodyKeyOverrides, getMelodyTargetKey]);
+    return getMelodyTargetKey(activeMelody, melodyKeyOverrides, globalMelodyKey);
+  }, [activeMelody, melodyKeyOverrides, globalMelodyKey, getMelodyTargetKey]);
 
   const [melodyMeasureIndex, setMelodyMeasureIndex] = useState<number>(0);
   const melodyMeasureIndexRef = useRef<number>(0);
   const melodyMistakesRef = useRef<number>(0);
-  const [melodyDifficultyFilter, setMelodyDifficultyFilter] = useState<'Wszystkie' | MelodyDifficulty>('Wszystkie');
+  const [melodyDifficultyFilter, setMelodyDifficultyFilter] = useState<'Wszystkie' | MelodyDifficulty>(() => {
+    try {
+      const saved = localStorage.getItem('piano_melody_difficulty_filter');
+      if (saved === 'Wszystkie' || saved === 'Łatwa' || saved === 'Średnia' || saved === 'Zaawansowana') {
+        return saved;
+      }
+      return 'Wszystkie';
+    } catch {
+      return 'Wszystkie';
+    }
+  });
+  const melodyDifficultyFilterRef = useRef<'Wszystkie' | MelodyDifficulty>(melodyDifficultyFilter);
+  useEffect(() => {
+    melodyDifficultyFilterRef.current = melodyDifficultyFilter;
+    localStorage.setItem('piano_melody_difficulty_filter', melodyDifficultyFilter);
+  }, [melodyDifficultyFilter]);
+
+  const [isMelodyRandomPoolMode, setIsMelodyRandomPoolMode] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('piano_melody_random_pool_mode') === 'true';
+    } catch {
+      return false;
+    }
+  });
+  const isMelodyRandomPoolModeRef = useRef<boolean>(isMelodyRandomPoolMode);
+  useEffect(() => {
+    isMelodyRandomPoolModeRef.current = isMelodyRandomPoolMode;
+    localStorage.setItem('piano_melody_random_pool_mode', String(isMelodyRandomPoolMode));
+  }, [isMelodyRandomPoolMode]);
+
+  const [completedMelodyPoolIds, setCompletedMelodyPoolIds] = useState<string[]>(() => {
+    try {
+      const saved = localStorage.getItem('piano_melody_pool_completed_ids');
+      const parsed = saved ? JSON.parse(saved) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  });
+  const completedMelodyPoolIdsRef = useRef<string[]>(completedMelodyPoolIds);
+  useEffect(() => {
+    completedMelodyPoolIdsRef.current = completedMelodyPoolIds;
+    localStorage.setItem('piano_melody_pool_completed_ids', JSON.stringify(completedMelodyPoolIds));
+  }, [completedMelodyPoolIds]);
+
   const melodiesScrollContainerRef = useRef<HTMLDivElement>(null);
   const melodyItemRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const wasMelodiesTabOpenRef = useRef<boolean>(false);
@@ -863,6 +938,12 @@ export default function App() {
     mistakes: number;
     isNewBest: boolean;
     previousBest: number | null;
+    poolMode?: boolean;
+    poolDifficulty?: 'Wszystkie' | MelodyDifficulty;
+    poolCompletedCount?: number;
+    poolTotalCount?: number;
+    poolRemainingCount?: number;
+    isPoolExhausted?: boolean;
   } | null>(null);
   const melodyCompletionSummaryRef = useRef<typeof melodyCompletionSummary>(null);
   useEffect(() => {
@@ -902,16 +983,6 @@ export default function App() {
 
     if (justEnteredMelodiesTab) {
       pendingScrollToMelodyRef.current = true;
-      const targetId = activeMelody?.id || selectedMelodyId;
-      const targetMelody = allMelodies.find(m => m.id === targetId);
-      if (
-        targetMelody &&
-        melodyDifficultyFilter !== 'Wszystkie' &&
-        targetMelody.difficulty !== melodyDifficultyFilter
-      ) {
-        setMelodyDifficultyFilter('Wszystkie');
-        return;
-      }
     }
 
     if (!isMelodiesTabOpen || !pendingScrollToMelodyRef.current) return;
@@ -2162,10 +2233,11 @@ export default function App() {
       const melody = activeMelodyRef.current;
       const idx = overrideMelodyMeasureIdx !== undefined ? overrideMelodyMeasureIdx : melodyMeasureIndexRef.current;
       const safeIdx = Math.max(0, Math.min(idx, melody.measures.length - 1));
-      const overrideKey = melodyKeyOverridesRef.current[melody.id];
-      const targetKey: MelodyKeySignature = overrideKey && ALL_MELODY_KEYS.includes(overrideKey)
-        ? overrideKey
-        : melody.keySignature;
+      const targetKey: MelodyKeySignature = getMelodyTargetKey(
+        melody,
+        melodyKeyOverridesRef.current,
+        globalMelodyKeyRef.current
+      );
 
       melodyMeasureIndexRef.current = safeIdx;
       setMelodyMeasureIndex(safeIdx);
@@ -2745,10 +2817,11 @@ const getPitchClass = (p: string): number | null => {
     const melody = activeMelodyRef.current;
     if (!melody) return;
 
-    const overrideKey = melodyKeyOverridesRef.current[melody.id];
-    const targetKey: MelodyKeySignature = overrideKey && ALL_MELODY_KEYS.includes(overrideKey)
-      ? overrideKey
-      : melody.keySignature;
+    const targetKey: MelodyKeySignature = getMelodyTargetKey(
+      melody,
+      melodyKeyOverridesRef.current,
+      globalMelodyKeyRef.current
+    );
     const recKey = targetKey === melody.keySignature ? melody.id : `${melody.id}__${targetKey}`;
 
     const durationMs = activeDurationMsRef.current;
@@ -2770,6 +2843,33 @@ const getPitchClass = (p: string): number | null => {
     setIsPlaying(false);
     isPlayingRef.current = false;
 
+    const poolMode = isMelodyRandomPoolModeRef.current;
+    const poolDiff = melodyDifficultyFilterRef.current;
+    let poolCompletedCount: number | undefined;
+    let poolTotalCount: number | undefined;
+    let poolRemainingCount: number | undefined;
+    let isPoolExhausted = false;
+
+    if (poolMode) {
+      const nextCompleted = completedMelodyPoolIdsRef.current.includes(melody.id)
+        ? completedMelodyPoolIdsRef.current
+        : [...completedMelodyPoolIdsRef.current, melody.id];
+      completedMelodyPoolIdsRef.current = nextCompleted;
+      setCompletedMelodyPoolIds(nextCompleted);
+      localStorage.setItem('piano_melody_pool_completed_ids', JSON.stringify(nextCompleted));
+
+      const poolList = poolDiff === 'Wszystkie'
+        ? allMelodiesRef.current
+        : allMelodiesRef.current.filter(m => m.difficulty === poolDiff);
+      const completedSet = new Set(nextCompleted);
+      const remaining = poolList.filter(m => !completedSet.has(m.id));
+
+      poolTotalCount = poolList.length;
+      poolRemainingCount = remaining.length;
+      poolCompletedCount = poolList.length - remaining.length;
+      isPoolExhausted = poolList.length > 0 && remaining.length === 0;
+    }
+
     setMelodyCompletionSummary({
       melodyId: melody.id,
       title: melody.title,
@@ -2782,6 +2882,12 @@ const getPitchClass = (p: string): number | null => {
       mistakes: melodyMistakesRef.current,
       isNewBest,
       previousBest: prevBest > 0 ? prevBest : null,
+      poolMode,
+      poolDifficulty: poolDiff,
+      poolCompletedCount,
+      poolTotalCount,
+      poolRemainingCount,
+      isPoolExhausted,
     });
   }, [saveSessionToHistory]);
 
@@ -2838,8 +2944,11 @@ const getPitchClass = (p: string): number | null => {
     const melody = allMelodiesRef.current.find(m => m.id === melodyId);
     if (!melody) return;
 
+    const baseKey = globalMelodyKeyRef.current !== 'original'
+      ? globalMelodyKeyRef.current
+      : melody.keySignature;
     const nextOverrides = { ...melodyKeyOverridesRef.current };
-    if (newKey === melody.keySignature) {
+    if (newKey === baseKey) {
       delete nextOverrides[melodyId];
     } else {
       nextOverrides[melodyId] = newKey;
@@ -2850,6 +2959,74 @@ const getPitchClass = (p: string): number | null => {
     if (practiceModeRef.current === 'melody' && activeMelodyRef.current?.id === melodyId) {
       setMelodyCompletionSummary(null);
       melodyCompletionSummaryRef.current = null;
+      melodyMeasureIndexRef.current = 0;
+      setMelodyMeasureIndex(0);
+      melodyMistakesRef.current = 0;
+      setCorrectHits(0);
+      correctHitsRef.current = 0;
+      segmentStartHitsRef.current = 0;
+      segmentStartDurationMsRef.current = 0;
+      segmentMeasuresCompletedRef.current = 0;
+      setSegmentMeasuresCompleted(0);
+      lastMeasurePaceRef.current = null;
+      setCurrentPace(null);
+      setPaceTrend(null);
+      if (isPlayingRef.current) {
+        const now = new Date();
+        setStartTime(now.toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
+        setStartDateTime(now);
+        setElapsedMinutes(0);
+        setActiveDurationMs(0);
+        activeDurationMsRef.current = 0;
+      }
+      generateMeasure(0);
+    }
+  }, [generateMeasure]);
+
+  const handleResetMelodyPool = useCallback((diffToReset?: 'Wszystkie' | MelodyDifficulty): string[] => {
+    const diff = diffToReset ?? melodyDifficultyFilterRef.current;
+    if (diff === 'Wszystkie') {
+      completedMelodyPoolIdsRef.current = [];
+      setCompletedMelodyPoolIds([]);
+      localStorage.setItem('piano_melody_pool_completed_ids', '[]');
+      return [];
+    }
+    const idsInDiff = new Set(allMelodiesRef.current.filter(m => m.difficulty === diff).map(m => m.id));
+    const next = completedMelodyPoolIdsRef.current.filter(id => !idsInDiff.has(id));
+    completedMelodyPoolIdsRef.current = next;
+    setCompletedMelodyPoolIds(next);
+    localStorage.setItem('piano_melody_pool_completed_ids', JSON.stringify(next));
+    return next;
+  }, []);
+
+  const handlePickRandomMelodyFromPool = useCallback((autoStart = true, forceResetIfEmpty = false) => {
+    const diff = melodyDifficultyFilterRef.current;
+    const pool = diff === 'Wszystkie'
+      ? allMelodiesRef.current
+      : allMelodiesRef.current.filter(m => m.difficulty === diff);
+    if (pool.length === 0) return;
+
+    let completedIds = completedMelodyPoolIdsRef.current;
+    let remaining = pool.filter(m => !completedIds.includes(m.id));
+    if (remaining.length === 0 && forceResetIfEmpty) {
+      completedIds = handleResetMelodyPool(diff);
+      remaining = pool.filter(m => !completedIds.includes(m.id));
+    }
+    if (remaining.length === 0) return;
+
+    const chosen = remaining[Math.floor(Math.random() * remaining.length)];
+    handleSelectMelody(chosen.id, autoStart);
+  }, [handleResetMelodyPool, handleSelectMelody]);
+
+  const handleChangeGlobalMelodyKey = useCallback((newGlobalKey: 'original' | MelodyKeySignature, resetActiveIfPlaying = true) => {
+    globalMelodyKeyRef.current = newGlobalKey;
+    setGlobalMelodyKey(newGlobalKey);
+
+    // Clear per-melody overrides so all existing, newly added, and upcoming melodies follow the global setting
+    melodyKeyOverridesRef.current = {};
+    setMelodyKeyOverrides({});
+
+    if (resetActiveIfPlaying && practiceModeRef.current === 'melody' && activeMelodyRef.current && !melodyCompletionSummaryRef.current) {
       melodyMeasureIndexRef.current = 0;
       setMelodyMeasureIndex(0);
       melodyMistakesRef.current = 0;
@@ -4385,12 +4562,20 @@ const getPitchClass = (p: string): number | null => {
                 <div className="relative w-full max-w-sm sm:max-w-md p-3.5 sm:p-5 rounded-2xl bg-zinc-900/95 border border-indigo-500/40 text-white shadow-2xl flex flex-col gap-3 my-auto">
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <div className="p-2 rounded-xl bg-emerald-500/20 border border-emerald-400/40 text-emerald-400 shrink-0">
-                        <CheckCircle2 className="w-5 h-5" />
+                      <div className={`p-2 rounded-xl border shrink-0 ${
+                        melodyCompletionSummary.isPoolExhausted
+                          ? 'bg-amber-500/20 border-amber-400/50 text-amber-300'
+                          : 'bg-emerald-500/20 border-emerald-400/40 text-emerald-400'
+                      }`}>
+                        {melodyCompletionSummary.isPoolExhausted ? <Trophy className="w-5 h-5" /> : <CheckCircle2 className="w-5 h-5" />}
                       </div>
                       <div className="min-w-0">
-                        <div className="text-[10px] uppercase font-bold tracking-wider text-emerald-400">
-                          Melodia ukończona!
+                        <div className={`text-[10px] uppercase font-bold tracking-wider ${
+                          melodyCompletionSummary.isPoolExhausted ? 'text-amber-400' : 'text-emerald-400'
+                        }`}>
+                          {melodyCompletionSummary.isPoolExhausted
+                            ? 'Koniec ćwiczenia — cała pula ukończona!'
+                            : 'Melodia ukończona!'}
                         </div>
                         <div className="text-base sm:text-lg font-black text-white truncate">
                           {melodyCompletionSummary.title}
@@ -4447,28 +4632,133 @@ const getPitchClass = (p: string): number | null => {
                     </div>
                   )}
 
-                  <div className="grid grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => handleSelectMelody(melodyCompletionSummary.melodyId, true)}
-                      className="py-2 px-3 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-white font-bold text-xs flex items-center justify-center gap-1.5 border border-zinc-700 transition-all cursor-pointer"
+                  {melodyCompletionSummary.poolMode && melodyCompletionSummary.poolTotalCount !== undefined && (
+                    <div className={`px-3 py-2 rounded-xl border text-xs flex flex-col gap-1 ${
+                      melodyCompletionSummary.isPoolExhausted
+                        ? 'bg-emerald-500/15 border-emerald-500/45 text-emerald-200'
+                        : 'bg-indigo-500/15 border-indigo-500/35 text-indigo-200'
+                    }`}>
+                      <div className="flex items-center justify-between gap-2 font-bold">
+                        <span className="flex items-center gap-1.5">
+                          <Shuffle size={13} className="shrink-0" />
+                          <span>
+                            Pula ({melodyCompletionSummary.poolDifficulty === 'Łatwa'
+                              ? 'Proste'
+                              : melodyCompletionSummary.poolDifficulty === 'Średnia'
+                              ? 'Średnie'
+                              : melodyCompletionSummary.poolDifficulty === 'Zaawansowana'
+                              ? 'Zaawansowane'
+                              : 'Wszystkie'})
+                          </span>
+                        </span>
+                        <span className="font-mono">
+                          {melodyCompletionSummary.poolCompletedCount}/{melodyCompletionSummary.poolTotalCount}
+                        </span>
+                      </div>
+                      <div className="text-[11px] opacity-90">
+                        {melodyCompletionSummary.isPoolExhausted
+                          ? 'Wszystkie melodie z tej puli zostały zagrane bez powtórzeń. Świetna robota — to koniec ćwiczenia!'
+                          : `Ukończona melodia wypadła z puli. Do wylosowania pozostało: ${melodyCompletionSummary.poolRemainingCount}.`}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Global Key Lock selector for subsequent melodies */}
+                  <div className="p-2.5 rounded-xl bg-zinc-950/80 border border-zinc-800 flex flex-col gap-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <label htmlFor="completion-global-key" className="text-[10px] uppercase font-bold tracking-wider text-zinc-400">
+                        Tonacja kolejnych utworów
+                      </label>
+                      {globalMelodyKey !== 'original' && (
+                        <span className="text-[10px] font-bold text-purple-300 bg-purple-500/20 px-1.5 py-0.5 rounded">
+                          Wymuszona dla wszystkich
+                        </span>
+                      )}
+                    </div>
+                    <select
+                      id="completion-global-key"
+                      value={globalMelodyKey}
+                      onChange={(e) => handleChangeGlobalMelodyKey(e.target.value as 'original' | MelodyKeySignature, false)}
+                      className={`w-full px-2.5 py-1.5 rounded-lg border text-xs font-bold outline-none cursor-pointer ${
+                        globalMelodyKey !== 'original'
+                          ? 'bg-purple-950/70 border-purple-500/60 text-purple-100'
+                          : 'bg-zinc-900 border-zinc-700 text-zinc-100'
+                      }`}
                     >
-                      <RotateCw size={14} />
-                      <span>Zagraj ponownie</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const idx = allMelodies.findIndex(m => m.id === melodyCompletionSummary.melodyId);
-                        const nextMelody = allMelodies[(idx + 1) % allMelodies.length];
-                        handleSelectMelody(nextMelody.id, true);
-                      }}
-                      className="py-2 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-lg shadow-indigo-600/20 transition-all cursor-pointer"
-                    >
-                      <span>Następna melodia</span>
-                      <ArrowRight size={14} />
-                    </button>
+                      <option value="original">Oryginalna (każda melodia we własnej)</option>
+                      {ALL_MELODY_KEYS.map((k) => (
+                        <option key={k} value={k}>
+                          Wymuś: {getMelodyKeyLabel(k)}
+                        </option>
+                      ))}
+                    </select>
                   </div>
+
+                  {melodyCompletionSummary.poolMode && melodyCompletionSummary.isPoolExhausted ? (
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          handleResetMelodyPool(melodyCompletionSummary.poolDifficulty);
+                          setMelodyCompletionSummary(null);
+                        }}
+                        className="py-2 px-3 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-white font-bold text-xs flex items-center justify-center gap-1.5 border border-zinc-700 transition-all cursor-pointer"
+                      >
+                        <CheckCircle2 size={14} />
+                        <span>Zakończ ćwiczenie</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          handlePickRandomMelodyFromPool(true, true);
+                        }}
+                        className="py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-lg shadow-emerald-600/20 transition-all cursor-pointer"
+                      >
+                        <RotateCw size={14} />
+                        <span>Ćwicz pulę od nowa</span>
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleSelectMelody(melodyCompletionSummary.melodyId, true)}
+                        className="py-2 px-3 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-white font-bold text-xs flex items-center justify-center gap-1.5 border border-zinc-700 transition-all cursor-pointer"
+                      >
+                        <RotateCw size={14} />
+                        <span>Zagraj ponownie</span>
+                      </button>
+                      {melodyCompletionSummary.poolMode ? (
+                        <button
+                          type="button"
+                          onClick={() => handlePickRandomMelodyFromPool(true, false)}
+                          className="py-2 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-lg shadow-indigo-600/20 transition-all cursor-pointer"
+                        >
+                          <Shuffle size={14} />
+                          <span>Losuj następną ({melodyCompletionSummary.poolRemainingCount})</span>
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const filteredPool = melodyDifficultyFilter !== 'Wszystkie'
+                              ? allMelodies.filter(m => m.difficulty === melodyDifficultyFilter)
+                              : allMelodies;
+                            const pool = filteredPool.some(m => m.id === melodyCompletionSummary.melodyId)
+                              ? filteredPool
+                              : allMelodies;
+                            const idx = pool.findIndex(m => m.id === melodyCompletionSummary.melodyId);
+                            const nextMelody = pool[(idx + 1) % pool.length];
+                            handleSelectMelody(nextMelody.id, true);
+                          }}
+                          className="py-2 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-lg shadow-indigo-600/20 transition-all cursor-pointer"
+                        >
+                          <span>Następna melodia</span>
+                          <ArrowRight size={14} />
+                        </button>
+                      )}
+                    </div>
+                  )}
 
                   <div className="flex items-center justify-between gap-2 pt-1 text-[11px]">
                     <button
@@ -6048,7 +6338,9 @@ const getPitchClass = (p: string): number | null => {
                           // Call synchronously before awaiting getUserMedia to keep user gesture token
                           wakeLockService.enable();
                           const started = await audioInputService.startMicrophone();
-                          if (!started && !audioInputStatus.isMidiConnected && !isPlaying) {
+                          if (started) {
+                            wakeLockService.enable();
+                          } else if (!audioInputStatus.isMidiConnected && !isPlaying) {
                             wakeLockService.disable();
                           }
                         }
@@ -6228,6 +6520,7 @@ const getPitchClass = (p: string): number | null => {
 
                           const runCaptureAndLearn = async (pitches: string[]) => {
                             if (pitches.length === 0) return;
+                            wakeLockService.enable();
                             setLearnReport(null);
                             setLearnStatusMessage(null);
                             const sample = await audioInputService.captureSpectrumSample(1150, 9000);
@@ -6421,6 +6714,7 @@ const getPitchClass = (p: string): number | null => {
                                           type="button"
                                           disabled={isBusy}
                                           onClick={async () => {
+                                            wakeLockService.enable();
                                             setLearnReport(null);
                                             setLearnStatusMessage(null);
                                             setNoiseCalibMessage(null);
@@ -6758,6 +7052,7 @@ const getPitchClass = (p: string): number | null => {
                               type="button"
                               disabled={audioInputStatus.isCalibratingNoise || audioInputStatus.isCapturingSample}
                               onClick={async () => {
+                                wakeLockService.enable();
                                 setNoiseCalibMessage(null);
                                 const res = await audioInputService.calibrateAmbientSilence(2000);
                                 if (res) {
@@ -8103,33 +8398,189 @@ const getPitchClass = (p: string): number | null => {
                     </div>
                   )}
 
+                  {/* Global Forced Key Signature for All Melodies */}
+                  <div className={`p-3 rounded-xl border space-y-2 ${
+                    globalMelodyKey !== 'original'
+                      ? (isDarkMode ? 'bg-purple-950/35 border-purple-500/50' : 'bg-purple-50/90 border-purple-300')
+                      : (isDarkMode ? 'bg-zinc-950/80 border-zinc-800' : 'bg-neutral-50 border-neutral-200')
+                  }`}>
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="text-xs font-bold">Narzuć tonację dla wszystkich melodii</span>
+                          {globalMelodyKey !== 'original' && (
+                            <span className="text-[10px] font-black uppercase px-1.5 py-0.5 rounded-full bg-purple-600 text-white">
+                              Aktywna: {globalMelodyKey}
+                            </span>
+                          )}
+                        </div>
+                        <p className={`text-[11px] leading-snug mt-0.5 ${isDarkMode ? 'text-zinc-400' : 'text-neutral-500'}`}>
+                          Każdy utwór — obecny, nowo wybrany oraz kolejny po zakończeniu poprzedniego — zostanie automatycznie przetransponowany do tej tonacji.
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <select
+                          value={globalMelodyKey}
+                          onChange={(e) => handleChangeGlobalMelodyKey(e.target.value as 'original' | MelodyKeySignature)}
+                          aria-label="Narzucona tonacja dla wszystkich melodii"
+                          className={`px-2.5 py-1.5 rounded-lg border text-xs font-bold outline-none cursor-pointer ${
+                            globalMelodyKey !== 'original'
+                              ? (isDarkMode ? 'bg-purple-950/80 border-purple-500/60 text-purple-100' : 'bg-white border-purple-400 text-purple-900')
+                              : (isDarkMode ? 'bg-zinc-900 border-zinc-700 text-zinc-200' : 'bg-white border-neutral-300 text-neutral-800')
+                          }`}
+                        >
+                          <option value="original">Oryginalna (każdy utwór własna)</option>
+                          {ALL_MELODY_KEYS.map((k) => (
+                            <option key={k} value={k}>
+                              {getMelodyKeyLabel(k)}
+                            </option>
+                          ))}
+                        </select>
+                        {globalMelodyKey !== 'original' && (
+                          <button
+                            type="button"
+                            onClick={() => handleChangeGlobalMelodyKey('original')}
+                            className={`px-2 py-1.5 rounded-lg text-[11px] font-bold border cursor-pointer transition-colors ${
+                              isDarkMode ? 'bg-zinc-900 border-zinc-700 text-zinc-300 hover:bg-zinc-800' : 'bg-white border-neutral-300 text-neutral-700 hover:bg-neutral-100'
+                            }`}
+                            title="Przywróć oryginalne tonacje utworów"
+                          >
+                            Reset
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
                   {/* Difficulty Filter */}
                   <div className="flex items-center gap-1.5 flex-wrap">
-                    {(['Wszystkie', 'Łatwa', 'Średnia', 'Zaawansowana'] as const).map((diff) => {
-                      const active = melodyDifficultyFilter === diff;
+                    {([
+                      { value: 'Wszystkie' as const, label: 'Wszystkie' },
+                      { value: 'Łatwa' as const, label: 'Proste' },
+                      { value: 'Średnia' as const, label: 'Średnie' },
+                      { value: 'Zaawansowana' as const, label: 'Zaawansowane' },
+                    ]).map((diffOpt) => {
+                      const active = melodyDifficultyFilter === diffOpt.value;
+                      const count = diffOpt.value === 'Wszystkie'
+                        ? allMelodies.length
+                        : allMelodies.filter(m => m.difficulty === diffOpt.value).length;
                       return (
                         <button
-                          key={diff}
+                          key={diffOpt.value}
                           type="button"
-                          onClick={() => setMelodyDifficultyFilter(diff)}
+                          onClick={() => setMelodyDifficultyFilter(diffOpt.value)}
                           className={`px-2.5 py-1 rounded-full text-[11px] font-bold border transition-all cursor-pointer ${
                             active
                               ? 'bg-indigo-600 border-indigo-500 text-white shadow-xs'
                               : (isDarkMode ? 'bg-zinc-950 border-zinc-800 text-zinc-300 hover:bg-zinc-800' : 'bg-neutral-50 border-neutral-200 text-neutral-700 hover:bg-neutral-100')
                           }`}
                         >
-                          {diff}
+                          {diffOpt.label} ({count})
                         </button>
                       );
                     })}
                   </div>
+
+                  {/* Random Pool Without Replacement Controls */}
+                  {(() => {
+                    const filteredPool = melodyDifficultyFilter === 'Wszystkie'
+                      ? allMelodies
+                      : allMelodies.filter(m => m.difficulty === melodyDifficultyFilter);
+                    const completedSet = new Set(completedMelodyPoolIds);
+                    const remainingPool = filteredPool.filter(m => !completedSet.has(m.id));
+                    const completedCount = filteredPool.length - remainingPool.length;
+                    const poolLabel = melodyDifficultyFilter === 'Wszystkie'
+                      ? 'Wszystkie'
+                      : melodyDifficultyFilter === 'Łatwa'
+                      ? 'Proste'
+                      : melodyDifficultyFilter === 'Średnia'
+                      ? 'Średnie'
+                      : 'Zaawansowane';
+
+                    return (
+                      <div className={`p-3 rounded-xl border space-y-2 transition-colors ${
+                        isMelodyRandomPoolMode
+                          ? (isDarkMode ? 'bg-emerald-950/30 border-emerald-500/45' : 'bg-emerald-50/85 border-emerald-300')
+                          : (isDarkMode ? 'bg-zinc-950/80 border-zinc-800' : 'bg-neutral-50 border-neutral-200')
+                      }`}>
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="text-xs font-bold flex items-center gap-1.5">
+                                <Shuffle size={13} className={isMelodyRandomPoolMode ? 'text-emerald-500' : 'text-indigo-500'} />
+                                <span>Losuj z puli bez powtórzeń</span>
+                              </span>
+                              {isMelodyRandomPoolMode && (
+                                <span className="text-[10px] font-black uppercase px-1.5 py-0.5 rounded-full bg-emerald-600 text-white">
+                                  Włączony
+                                </span>
+                              )}
+                            </div>
+                            <p className={`text-[11px] leading-snug mt-0.5 ${isDarkMode ? 'text-zinc-400' : 'text-neutral-500'}`}>
+                              {isMelodyRandomPoolMode
+                                ? `Pula „${poolLabel}”: zagrano ${completedCount}/${filteredPool.length} • pozostało do wylosowania: ${remainingPool.length}. Skończone utwory wypadają z puli aż do końca ćwiczenia.`
+                                : `Po włączeniu kolejna melodia z puli „${poolLabel}” jest losowana bez powtórzeń, aż zagrasz wszystkie.`}
+                            </p>
+                          </div>
+
+                          <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
+                            <button
+                              type="button"
+                              onClick={() => setIsMelodyRandomPoolMode(prev => !prev)}
+                              className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold border flex items-center gap-1.5 cursor-pointer transition-colors ${
+                                isMelodyRandomPoolMode
+                                  ? 'bg-emerald-600 border-emerald-500 text-white hover:bg-emerald-500'
+                                  : (isDarkMode ? 'bg-zinc-900 border-zinc-700 text-zinc-200 hover:bg-zinc-800' : 'bg-white border-neutral-300 text-neutral-800 hover:bg-neutral-100')
+                              }`}
+                            >
+                              <Shuffle size={12} />
+                              <span>{isMelodyRandomPoolMode ? 'Tryb losowy: WŁ' : 'Włącz losowanie'}</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              disabled={filteredPool.length === 0}
+                              onClick={() => {
+                                isMelodyRandomPoolModeRef.current = true;
+                                setIsMelodyRandomPoolMode(true);
+                                handlePickRandomMelodyFromPool(true, true);
+                              }}
+                              className="px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white flex items-center gap-1.5 cursor-pointer transition-colors"
+                              title={remainingPool.length > 0 ? 'Wylosuj utwór z wybranej puli i rozpocznij ćwiczenie' : 'Zresetuj ukończoną pulę i wylosuj pierwszy utwór'}
+                            >
+                              <Play size={12} />
+                              <span>
+                                {remainingPool.length > 0
+                                  ? `Losuj i graj (${remainingPool.length})`
+                                  : 'Resetuj i losuj'}
+                              </span>
+                            </button>
+
+                            {completedCount > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => handleResetMelodyPool(melodyDifficultyFilter)}
+                                className={`px-2 py-1.5 rounded-lg text-[11px] font-bold border cursor-pointer transition-colors ${
+                                  isDarkMode ? 'bg-zinc-900 border-zinc-700 text-zinc-300 hover:bg-zinc-800' : 'bg-white border-neutral-300 text-neutral-700 hover:bg-neutral-100'
+                                }`}
+                                title="Przywróć wszystkie melodie z tej puli do ponownego wylosowania"
+                              >
+                                Resetuj pulę
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })()}
 
                   {/* Melodies List */}
                   <div className="space-y-2">
                     {allMelodies.filter(m => melodyDifficultyFilter === 'Wszystkie' || m.difficulty === melodyDifficultyFilter).map((melody) => {
                       const isActive = activeMelody?.id === melody.id;
                       const isLastSelected = !isActive && selectedMelodyId === melody.id;
-                      const chosenKey = getMelodyTargetKey(melody, melodyKeyOverrides);
+                      const isCompletedInPool = isMelodyRandomPoolMode && completedMelodyPoolIds.includes(melody.id);
+                      const chosenKey = getMelodyTargetKey(melody, melodyKeyOverrides, globalMelodyKey);
                       const isTransposed = chosenKey !== melody.keySignature;
                       const recKey = getMelodyRecordKey(melody.id, chosenKey, melody.keySignature);
                       const bestNpm = melodyBestPace[recKey];
@@ -8156,7 +8607,7 @@ const getPitchClass = (p: string): number | null => {
                               : isLastSelected
                               ? (isDarkMode ? 'bg-indigo-950/20 border-indigo-500/50 hover:border-indigo-400 hover:bg-zinc-900' : 'bg-indigo-50/40 border-indigo-300 hover:border-indigo-400 hover:bg-white')
                               : (isDarkMode ? 'bg-zinc-950 border-zinc-800 hover:border-zinc-700 hover:bg-zinc-900' : 'bg-neutral-50 border-neutral-200 hover:border-neutral-300 hover:bg-white')
-                          }`}
+                          } ${isCompletedInPool && !isActive ? 'opacity-70' : ''}`}
                         >
                           <div className="min-w-0 flex-1">
                             <div className="flex items-center gap-2 flex-wrap">
@@ -8178,6 +8629,12 @@ const getPitchClass = (p: string): number | null => {
                                   isDarkMode ? 'bg-indigo-500/20 text-indigo-300' : 'bg-indigo-100 text-indigo-700'
                                 }`}>
                                   Ostatnia
+                                </span>
+                              )}
+                              {isCompletedInPool && (
+                                <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-500 flex items-center gap-0.5">
+                                  <CheckCircle2 size={10} />
+                                  <span>Zagrana w puli</span>
                                 </span>
                               )}
                               <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full ${
