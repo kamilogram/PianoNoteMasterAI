@@ -867,7 +867,7 @@ export default function App() {
   const [melodyDifficultyFilter, setMelodyDifficultyFilter] = useState<'Wszystkie' | MelodyDifficulty>(() => {
     try {
       const saved = localStorage.getItem('piano_melody_difficulty_filter');
-      if (saved === 'Wszystkie' || saved === 'Łatwa' || saved === 'Średnia' || saved === 'Zaawansowana') {
+      if (saved === 'Wszystkie' || saved === 'Łatwa' || saved === 'Średnia' || saved === 'Zaawansowana' || saved === 'Kolędy') {
         return saved;
       }
       return 'Wszystkie';
@@ -4648,6 +4648,8 @@ const getPitchClass = (p: string): number | null => {
                               ? 'Średnie'
                               : melodyCompletionSummary.poolDifficulty === 'Zaawansowana'
                               ? 'Zaawansowane'
+                              : melodyCompletionSummary.poolDifficulty === 'Kolędy'
+                              ? 'Kolędy'
                               : 'Wszystkie'})
                           </span>
                         </span>
@@ -8459,6 +8461,7 @@ const getPitchClass = (p: string): number | null => {
                       { value: 'Łatwa' as const, label: 'Proste' },
                       { value: 'Średnia' as const, label: 'Średnie' },
                       { value: 'Zaawansowana' as const, label: 'Zaawansowane' },
+                      { value: 'Kolędy' as const, label: 'Kolędy' },
                     ]).map((diffOpt) => {
                       const active = melodyDifficultyFilter === diffOpt.value;
                       const count = diffOpt.value === 'Wszystkie'
@@ -8495,7 +8498,9 @@ const getPitchClass = (p: string): number | null => {
                       ? 'Proste'
                       : melodyDifficultyFilter === 'Średnia'
                       ? 'Średnie'
-                      : 'Zaawansowane';
+                      : melodyDifficultyFilter === 'Zaawansowana'
+                      ? 'Zaawansowane'
+                      : 'Kolędy';
 
                     return (
                       <div className={`p-3 rounded-xl border space-y-2 transition-colors ${
@@ -8642,6 +8647,8 @@ const getPitchClass = (p: string): number | null => {
                                   ? 'bg-emerald-500/15 text-emerald-500'
                                   : melody.difficulty === 'Średnia'
                                   ? 'bg-amber-500/15 text-amber-500'
+                                  : melody.difficulty === 'Kolędy'
+                                  ? 'bg-sky-500/15 text-sky-500'
                                   : 'bg-rose-500/15 text-rose-500'
                               }`}>
                                 {melody.difficulty}

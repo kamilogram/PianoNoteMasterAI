@@ -142,6 +142,42 @@ export const EXTRA_MELODIES: MelodyDefinition[] = [
         [mn(0, 'C3', 'half'), mn(2, 'G2', 'half')]
       ),
       composeMeasure(
+        [mn(0, 'E4', 'half'), mn(2, 'C4', 'half')],
+        [mn(0, ['C3', 'G3'], 'half'), mn(2, 'E2', 'half')]
+      ),
+      // Część B — łagodne wzniesienie w górny rejestr
+      composeMeasure(
+        [mn(0, 'G4', 'quarter'), mn(1, 'A4', 'quarter'), mn(2, 'B4', 'quarter'), mn(3, 'C5', 'quarter')],
+        [mn(0, 'A2', 'half'), mn(2, 'E3', 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'D5', 'half'), mn(2, 'C5', 'eighth'), mn(2.5, 'B4', 'eighth'), mn(3, 'A4', 'quarter')],
+        [mn(0, 'D3', 'half'), mn(2, 'F2', 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'G4', 'quarter', true), mn(1.5, 'F4', 'eighth'), mn(2, 'E4', 'quarter'), mn(3, 'G4', 'quarter')],
+        [mn(0, 'C3', 'half'), mn(2, 'E2', 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'A4', 'half'), mn(2, 'F4', 'quarter')],
+        [mn(0, 'F2', 'half'), mn(2, 'G2', 'quarter')],
+        [mr(3, 'quarter')],
+        [mr(3, 'quarter')]
+      ),
+      // Powrót tematu A i zakończenie
+      composeMeasure(
+        [mn(0, 'E4', 'half'), mn(2, 'G4', 'quarter'), mn(3, 'A4', 'eighth'), mn(3.5, 'G4', 'eighth')],
+        [mn(0, 'C3', 'half'), mn(2, 'A2', 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'F4', 'quarter'), mn(1, 'E4', 'quarter'), mn(2, 'D4', 'eighth'), mn(2.5, 'E4', 'eighth'), mn(3, 'F4', 'quarter')],
+        [mn(0, 'D3', 'half'), mn(2, 'F2', 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'E4', 'eighth'), mn(0.5, 'G4', 'eighth'), mn(1, 'C5', 'quarter'), mn(2, 'B4', 'quarter'), mn(3, 'A4', 'quarter')],
+        [mn(0, 'G2', 'half'), mn(2, 'D3', 'half')]
+      ),
+      composeMeasure(
         [mn(0, ['E4', 'C5'], 'whole')],
         [mn(0, ['C2', 'C3'], 'whole')]
       ),
@@ -185,6 +221,40 @@ export const EXTRA_MELODIES: MelodyDefinition[] = [
       composeMeasure(
         [mn(0, 'A4', 'eighth'), mn(0.5, 'B4', 'eighth'), mn(1, 'C5', 'quarter'), mn(2, 'B4', 'quarter')],
         [mn(0, 'D3', 'half'), mn(2, 'E2', 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'A4', 'half'), mn(2, 'E4', 'quarter')],
+        [mn(0, 'A2', 'quarter'), mn(1, ['E3', 'A3'], 'half')]
+      ),
+      // Część B — jaśniejszy epizod w C-dur
+      composeMeasure(
+        [mn(0, 'E5', 'half'), mn(2, 'D5', 'quarter')],
+        [mn(0, 'C3', 'quarter'), mn(1, ['G3', 'E4'], 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'C5', 'quarter'), mn(1, 'B4', 'quarter'), mn(2, 'G4', 'quarter')],
+        [mn(0, 'G2', 'quarter'), mn(1, ['D3', 'B3'], 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'A4', 'half'), mn(2, 'C5', 'quarter')],
+        [mn(0, 'F2', 'quarter'), mn(1, ['C3', 'A3'], 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'B4', 'quarter'), mn(1, 'G#4', 'quarter'), mn(2, 'E4', 'quarter')],
+        [mn(0, 'E2', 'half'), mn(2, 'E2', 'quarter')]
+      ),
+      // Powrót do nastroju a-moll
+      composeMeasure(
+        [mn(0, 'A4', 'half'), mn(2, 'C5', 'quarter')],
+        [mn(0, 'A2', 'quarter'), mn(1, ['E3', 'A3'], 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'D5', 'quarter'), mn(1, 'C5', 'eighth'), mn(1.5, 'B4', 'eighth'), mn(2, 'A4', 'quarter')],
+        [mn(0, 'D3', 'quarter'), mn(1, ['F3', 'A3'], 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'B4', 'eighth'), mn(0.5, 'A4', 'eighth'), mn(1, 'G#4', 'quarter'), mn(2, 'B4', 'quarter')],
+        [mn(0, 'E2', 'quarter'), mn(1, ['B2', 'E3'], 'half')]
       ),
       composeMeasure(
         [mn(0, ['C4', 'A4'], 'half', true)],
@@ -231,6 +301,42 @@ export const EXTRA_MELODIES: MelodyDefinition[] = [
       composeMeasure(
         [mn(0, 'A4', 'eighth'), mn(0.5, 'B4', 'eighth'), mn(1, 'A4', 'eighth'), mn(1.5, 'F#4', 'eighth')],
         [mn(0, 'C3', 'quarter'), mn(1, 'D3', 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'G4', 'quarter')],
+        [mn(0, 'G2', 'quarter'), mn(1, 'D3', 'quarter')],
+        [mr(1, 'quarter')]
+      ),
+      // Część B — wesołe skoki w górę
+      composeMeasure(
+        [mn(0, 'D5', 'eighth'), mn(0.5, 'G5', 'eighth'), mn(1, 'F#5', 'quarter')],
+        [mn(0, 'G2', 'quarter'), mn(1, 'D3', 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'E5', 'eighth'), mn(0.5, 'C5', 'eighth'), mn(1, 'A4', 'quarter')],
+        [mn(0, 'C3', 'quarter'), mn(1, 'E3', 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'B4', 'eighth'), mn(0.5, 'C5', 'eighth'), mn(1, 'D5', 'eighth'), mn(1.5, 'B4', 'eighth')],
+        [mn(0, 'G2', 'quarter'), mn(1, 'B2', 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'A4', 'quarter')],
+        [mn(0, 'D3', 'quarter'), mn(1, 'A2', 'quarter')],
+        [mr(1, 'quarter')]
+      ),
+      // Powrót skocznego tematu A
+      composeMeasure(
+        [mn(0, 'G4', 'eighth'), mn(0.5, 'B4', 'eighth'), mn(1, 'D5', 'quarter')],
+        [mn(0, 'G2', 'quarter'), mn(1, 'D3', 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'E5', 'eighth'), mn(0.5, 'D5', 'eighth'), mn(1, 'C5', 'quarter')],
+        [mn(0, 'C3', 'quarter'), mn(1, 'G3', 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'B4', 'eighth'), mn(0.5, 'G4', 'eighth'), mn(1, 'A4', 'eighth'), mn(1.5, 'F#4', 'eighth')],
+        [mn(0, 'D3', 'quarter'), mn(1, 'D2', 'quarter')]
       ),
       composeMeasure(
         [mn(0, ['B4', 'G5'], 'half')],
@@ -280,6 +386,42 @@ export const EXTRA_MELODIES: MelodyDefinition[] = [
         [mn(0, 'C3', 'half'), mn(2, 'C2', 'half')]
       ),
       composeMeasure(
+        [mn(0, 'F4', 'half', true)],
+        [mn(0, 'F2', 'half'), mn(2, 'C3', 'quarter')],
+        [mr(3, 'quarter')],
+        [mr(3, 'quarter')]
+      ),
+      // Część B — nurt rzeki z falującymi ósemkami
+      composeMeasure(
+        [mn(0, 'C5', 'quarter'), mn(1, 'D5', 'eighth'), mn(1.5, 'E5', 'eighth'), mn(2, 'F5', 'half')],
+        [mn(0, 'F2', 'half'), mn(2, 'A2', 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'E5', 'quarter'), mn(1, 'D5', 'quarter'), mn(2, 'C5', 'half')],
+        [mn(0, 'C3', 'half'), mn(2, 'A2', 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'D5', 'eighth'), mn(0.5, 'C5', 'eighth'), mn(1, 'Bb4', 'quarter'), mn(2, 'A4', 'eighth'), mn(2.5, 'Bb4', 'eighth'), mn(3, 'C5', 'quarter')],
+        [mn(0, 'Bb2', 'half'), mn(2, 'F2', 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'G4', 'half'), mn(2, 'A4', 'quarter'), mn(3, 'Bb4', 'quarter')],
+        [mn(0, 'C3', 'half'), mn(2, 'E3', 'half')]
+      ),
+      // Powrót spokojnego tematu A
+      composeMeasure(
+        [mn(0, 'A4', 'half'), mn(2, 'G4', 'eighth'), mn(2.5, 'A4', 'eighth'), mn(3, 'Bb4', 'quarter')],
+        [mn(0, 'F2', 'half'), mn(2, 'C3', 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'C5', 'quarter'), mn(1, 'D5', 'quarter'), mn(2, 'C5', 'eighth'), mn(2.5, 'Bb4', 'eighth'), mn(3, 'A4', 'quarter')],
+        [mn(0, 'D3', 'half'), mn(2, 'Bb2', 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'G4', 'quarter', true), mn(1.5, 'F4', 'eighth'), mn(2, 'G4', 'quarter'), mn(3, 'E4', 'quarter')],
+        [mn(0, 'C3', 'half'), mn(2, 'C2', 'half')]
+      ),
+      composeMeasure(
         [mn(0, ['A4', 'F5'], 'whole')],
         [mn(0, ['F2', 'C3'], 'whole')]
       ),
@@ -322,6 +464,42 @@ export const EXTRA_MELODIES: MelodyDefinition[] = [
       ),
       composeMeasure(
         [mn(0, 'A4', 'eighth'), mn(0.5, 'G4', 'eighth'), mn(1, 'F#4', 'quarter'), mn(2, 'E4', 'quarter')],
+        [mn(0, 'A2', 'half'), mn(2, 'A2', 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'D4', 'half'), mn(2, 'F#4', 'quarter')],
+        [mn(0, 'D2', 'quarter'), mn(1, 'A2', 'half')]
+      ),
+      // Część B — cieplejszy walc w wyższym rejestrze
+      composeMeasure(
+        [mn(0, 'F#5', 'half'), mn(2, 'E5', 'quarter')],
+        [mn(0, 'D3', 'quarter'), mn(1, ['A3', 'F#4'], 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'D5', 'quarter', true), mn(1.5, 'C#5', 'eighth'), mn(2, 'B4', 'quarter')],
+        [mn(0, 'B2', 'quarter'), mn(1, ['F#3', 'D4'], 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'G4', 'quarter'), mn(1, 'B4', 'quarter'), mn(2, 'D5', 'quarter')],
+        [mn(0, 'G2', 'quarter'), mn(1, ['D3', 'B3'], 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'C#5', 'half')],
+        [mn(0, 'A2', 'quarter'), mn(1, 'E3', 'quarter')],
+        [mr(2, 'quarter')],
+        [mr(2, 'quarter')]
+      ),
+      // Repryza i zamknięcie
+      composeMeasure(
+        [mn(0, 'F#4', 'quarter', true), mn(1.5, 'G4', 'eighth'), mn(2, 'A4', 'quarter')],
+        [mn(0, 'D3', 'quarter'), mn(1, ['A3', 'D4'], 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'B4', 'half'), mn(2, 'D5', 'quarter')],
+        [mn(0, 'G2', 'quarter'), mn(1, ['D3', 'G3'], 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'C#5', 'quarter'), mn(1, 'A4', 'eighth'), mn(1.5, 'G4', 'eighth'), mn(2, 'E4', 'quarter')],
         [mn(0, 'A2', 'half'), mn(2, 'A2', 'quarter')]
       ),
       composeMeasure(
@@ -368,6 +546,42 @@ export const EXTRA_MELODIES: MelodyDefinition[] = [
       composeMeasure(
         [mn(0, 'Eb5', 'eighth'), mn(0.5, 'D5', 'eighth'), mn(1, 'C5', 'eighth'), mn(1.5, 'A4', 'quarter'), mn(2.5, 'C5', 'eighth')],
         [mn(0, 'F2', 'quarter', true), mn(1.5, 'F3', 'quarter', true)]
+      ),
+      composeMeasure(
+        [mn(0, 'Bb4', 'half', true)],
+        [mn(0, 'Bb2', 'quarter', true), mn(1.5, 'F3', 'quarter', true)]
+      ),
+      // Część B — delikatne kołysanie w dół i w górę
+      composeMeasure(
+        [mn(0, 'F5', 'quarter'), mn(1, 'Eb5', 'eighth'), mn(1.5, 'D5', 'quarter'), mn(2.5, 'Bb4', 'eighth')],
+        [mn(0, 'Bb2', 'quarter', true), mn(1.5, 'D3', 'quarter', true)]
+      ),
+      composeMeasure(
+        [mn(0, 'C5', 'quarter', true), mn(1.5, 'Eb5', 'quarter', true)],
+        [mn(0, 'Eb3', 'quarter', true), mn(1.5, 'G3', 'quarter', true)]
+      ),
+      composeMeasure(
+        [mn(0, 'D5', 'quarter'), mn(1, 'Bb4', 'eighth'), mn(1.5, 'C5', 'quarter'), mn(2.5, 'A4', 'eighth')],
+        [mn(0, 'G2', 'quarter', true), mn(1.5, 'F2', 'quarter', true)]
+      ),
+      composeMeasure(
+        [mn(0, 'Bb4', 'quarter', true), mn(1.5, 'F4', 'quarter')],
+        [mn(0, 'Bb2', 'quarter', true), mn(1.5, 'F3', 'quarter')],
+        [mr(2.5, 'eighth')],
+        [mr(2.5, 'eighth')]
+      ),
+      // Repryza kołysanki
+      composeMeasure(
+        [mn(0, 'D5', 'quarter'), mn(1, 'C5', 'eighth'), mn(1.5, 'Bb4', 'quarter', true)],
+        [mn(0, 'Bb2', 'quarter', true), mn(1.5, 'F3', 'quarter', true)]
+      ),
+      composeMeasure(
+        [mn(0, 'G4', 'quarter'), mn(1, 'Bb4', 'eighth'), mn(1.5, 'Eb5', 'quarter'), mn(2.5, 'D5', 'eighth')],
+        [mn(0, 'Eb2', 'quarter', true), mn(1.5, 'G2', 'quarter', true)]
+      ),
+      composeMeasure(
+        [mn(0, 'C5', 'eighth'), mn(0.5, 'Bb4', 'eighth'), mn(1, 'A4', 'eighth'), mn(1.5, 'F4', 'quarter'), mn(2.5, 'A4', 'eighth')],
+        [mn(0, 'F2', 'quarter', true), mn(1.5, 'C3', 'quarter', true)]
       ),
       composeMeasure(
         [mn(0, ['D4', 'Bb4'], 'half', true)],
@@ -417,6 +631,42 @@ export const EXTRA_MELODIES: MelodyDefinition[] = [
         [mn(0, 'D3', 'half'), mn(2, 'D2', 'half')]
       ),
       composeMeasure(
+        [mn(0, 'G4', 'half', true)],
+        [mn(0, 'G2', 'half'), mn(2, 'B2', 'quarter')],
+        [mr(3, 'quarter')],
+        [mr(3, 'quarter')]
+      ),
+      // Część B — sanna i wesołe dzwonki
+      composeMeasure(
+        [mn(0, 'D4', 'quarter'), mn(1, 'B4', 'quarter'), mn(2, 'A4', 'quarter'), mn(3, 'G4', 'quarter')],
+        [mn(0, 'G2', 'half'), mn(2, 'D3', 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'D4', 'half'), mn(2, 'D4', 'eighth'), mn(2.5, 'E4', 'eighth'), mn(3, 'F#4', 'quarter')],
+        [mn(0, 'G2', 'half'), mn(2, 'D2', 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'G4', 'quarter'), mn(1, 'C5', 'quarter'), mn(2, 'B4', 'quarter'), mn(3, 'A4', 'quarter')],
+        [mn(0, 'C3', 'half'), mn(2, 'D3', 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'D5', 'half'), mn(2, 'E5', 'eighth'), mn(2.5, 'D5', 'eighth'), mn(3, 'C5', 'quarter')],
+        [mn(0, 'B2', 'half'), mn(2, 'A2', 'half')]
+      ),
+      // Powrót dzwonkowego refrenu
+      composeMeasure(
+        [mn(0, 'B4', 'quarter'), mn(1, 'B4', 'quarter'), mn(2, 'B4', 'half')],
+        [mn(0, 'G2', 'half'), mn(2, 'D3', 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'C5', 'quarter'), mn(1, 'C5', 'quarter'), mn(2, 'C5', 'eighth'), mn(2.5, 'B4', 'eighth'), mn(3, 'A4', 'quarter')],
+        [mn(0, 'C3', 'half'), mn(2, 'E2', 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'D5', 'quarter'), mn(1, 'D5', 'quarter'), mn(2, 'C5', 'eighth'), mn(2.5, 'B4', 'eighth'), mn(3, 'A4', 'quarter')],
+        [mn(0, 'D3', 'half'), mn(2, 'D2', 'half')]
+      ),
+      composeMeasure(
         [mn(0, ['B4', 'G5'], 'whole')],
         [mn(0, ['G2', 'D3'], 'whole')]
       ),
@@ -459,6 +709,41 @@ export const EXTRA_MELODIES: MelodyDefinition[] = [
       ),
       composeMeasure(
         [mn(0, 'G4', 'eighth'), mn(0.5, 'E4', 'eighth'), mn(1, 'D4', 'quarter')],
+        [mn(0, 'G2', 'quarter'), mn(1, 'G2', 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'C4', 'half')],
+        [mn(0, 'C3', 'eighth'), mn(0.5, 'G3', 'eighth'), mn(1, 'E3', 'quarter')]
+      ),
+      // Część B — most nad rzeką i przyspieszenie motywu
+      composeMeasure(
+        [mn(0, 'A4', 'eighth'), mn(0.5, 'B4', 'eighth'), mn(1, 'C5', 'quarter')],
+        [mn(0, 'F2', 'eighth'), mn(0.5, 'C3', 'eighth'), mn(1, 'F2', 'eighth'), mn(1.5, 'C3', 'eighth')]
+      ),
+      composeMeasure(
+        [mn(0, 'G4', 'eighth'), mn(0.5, 'A4', 'eighth'), mn(1, 'B4', 'quarter')],
+        [mn(0, 'G2', 'eighth'), mn(0.5, 'D3', 'eighth'), mn(1, 'G2', 'eighth'), mn(1.5, 'D3', 'eighth')]
+      ),
+      composeMeasure(
+        [mn(0, 'C5', 'eighth'), mn(0.5, 'D5', 'eighth'), mn(1, 'E5', 'quarter')],
+        [mn(0, 'A2', 'eighth'), mn(0.5, 'E3', 'eighth'), mn(1, 'A2', 'eighth'), mn(1.5, 'E3', 'eighth')]
+      ),
+      composeMeasure(
+        [mn(0, 'D5', 'quarter')],
+        [mn(0, 'G2', 'quarter'), mn(1, 'D3', 'quarter')],
+        [mr(1, 'quarter')]
+      ),
+      // Powrót na stację końcową
+      composeMeasure(
+        [mn(0, 'G4', 'quarter'), mn(1, 'E4', 'quarter')],
+        [mn(0, 'C3', 'eighth'), mn(0.5, 'G3', 'eighth'), mn(1, 'C3', 'eighth'), mn(1.5, 'G3', 'eighth')]
+      ),
+      composeMeasure(
+        [mn(0, 'F4', 'eighth'), mn(0.5, 'G4', 'eighth'), mn(1, 'A4', 'quarter')],
+        [mn(0, 'F2', 'eighth'), mn(0.5, 'C3', 'eighth'), mn(1, 'F2', 'eighth'), mn(1.5, 'C3', 'eighth')]
+      ),
+      composeMeasure(
+        [mn(0, 'G4', 'eighth'), mn(0.5, 'E4', 'eighth'), mn(1, 'D4', 'eighth'), mn(1.5, 'B3', 'eighth')],
         [mn(0, 'G2', 'quarter'), mn(1, 'G2', 'quarter')]
       ),
       composeMeasure(
@@ -1153,6 +1438,42 @@ export const EXTRA_MELODIES: MelodyDefinition[] = [
         [mn(0, 'E2', 'quarter'), mn(1, 'A2', 'half')]
       ),
       composeMeasure(
+        [mn(0, 'D5', 'half'), mn(2, 'F#5', 'quarter')],
+        [mn(0, 'D2', 'quarter'), mn(1, ['A2', 'F#3'], 'quarter'), mn(2, ['A2', 'F#3'], 'quarter')]
+      ),
+      // Część B — wirujący walc w A-dur i h-moll
+      composeMeasure(
+        [mn(0, 'G5', 'half'), mn(2, 'F#5', 'quarter')],
+        [mn(0, 'G2', 'quarter'), mn(1, ['D3', 'B3'], 'quarter'), mn(2, ['D3', 'B3'], 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'E5', 'quarter'), mn(1, 'D#5', 'eighth'), mn(1.5, 'E5', 'eighth'), mn(2, 'A5', 'quarter')],
+        [mn(0, 'A2', 'quarter'), mn(1, ['E3', 'C#4'], 'quarter'), mn(2, ['E3', 'C#4'], 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'F#5', 'quarter'), mn(1, 'D5', 'quarter'), mn(2, 'B4', 'quarter')],
+        [mn(0, 'B2', 'quarter'), mn(1, ['F#3', 'D4'], 'quarter'), mn(2, ['F#3', 'D4'], 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'C#5', 'half')],
+        [mn(0, 'A2', 'quarter'), mn(1, 'E3', 'quarter')],
+        [mr(2, 'quarter')],
+        [mr(2, 'quarter')]
+      ),
+      // Powrót głównego walca z uroczystym finałem
+      composeMeasure(
+        [mn(0, 'A4', 'quarter'), mn(1, 'F#5', 'half')],
+        [mn(0, 'D2', 'quarter'), mn(1, ['A2', 'F#3'], 'quarter'), mn(2, ['A2', 'F#3'], 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'E5', 'eighth'), mn(0.5, 'D5', 'eighth'), mn(1, 'C#5', 'quarter'), mn(2, 'G5', 'quarter')],
+        [mn(0, 'G2', 'quarter'), mn(1, ['B2', 'G3'], 'quarter'), mn(2, ['B2', 'G3'], 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'F#5', 'quarter'), mn(1, 'D5', 'eighth'), mn(1.5, 'B4', 'eighth'), mn(2, 'C#5', 'quarter')],
+        [mn(0, 'E2', 'quarter'), mn(1, 'A2', 'half')]
+      ),
+      composeMeasure(
         [mn(0, ['F#4', 'D5'], 'half', true)],
         [mn(0, ['D2', 'A2', 'D3'], 'half', true)]
       ),
@@ -1197,6 +1518,42 @@ export const EXTRA_MELODIES: MelodyDefinition[] = [
       ),
       composeMeasure(
         [mn(0, 'D5', 'eighth'), mn(0.5, 'E5', 'eighth'), mn(1, 'F5', 'eighth'), mn(1.5, 'D5', 'eighth'), mn(2, 'B4', 'quarter'), mn(3, 'D5', 'quarter')],
+        [mn(0, 'G2', 'half'), mn(2, 'G2', 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'C5', 'half'), mn(2, 'E5', 'quarter'), mn(3, 'C5', 'quarter')],
+        [mn(0, 'C3', 'eighth'), mn(0.5, 'G3', 'eighth'), mn(1, 'E3', 'eighth'), mn(1.5, 'G3', 'eighth'), mn(2, 'C3', 'half')]
+      ),
+      // Część B — kontrastowe figuracje w a-moll i d-moll
+      composeMeasure(
+        [mn(0, 'A5', 'sixteenth'), mn(0.25, 'G5', 'sixteenth'), mn(0.5, 'F5', 'sixteenth'), mn(0.75, 'E5', 'sixteenth'), mn(1, 'D5', 'quarter'), mn(2, 'F5', 'half')],
+        [mn(0, 'F2', 'eighth'), mn(0.5, 'C3', 'eighth'), mn(1, 'A2', 'eighth'), mn(1.5, 'C3', 'eighth'), mn(2, 'F2', 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'G5', 'sixteenth'), mn(0.25, 'F5', 'sixteenth'), mn(0.5, 'E5', 'sixteenth'), mn(0.75, 'D5', 'sixteenth'), mn(1, 'C5', 'quarter'), mn(2, 'E5', 'half')],
+        [mn(0, 'C3', 'eighth'), mn(0.5, 'G3', 'eighth'), mn(1, 'E3', 'eighth'), mn(1.5, 'G3', 'eighth'), mn(2, 'C3', 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'D5', 'eighth'), mn(0.5, 'F5', 'eighth'), mn(1, 'A5', 'quarter'), mn(2, 'G5', 'eighth'), mn(2.5, 'F5', 'eighth'), mn(3, 'E5', 'quarter')],
+        [mn(0, 'D3', 'half'), mn(2, 'G2', 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'D5', 'half', true)],
+        [mn(0, 'G2', 'eighth'), mn(0.5, 'B2', 'eighth'), mn(1, 'D3', 'half')],
+        [mr(3, 'quarter')],
+        [mr(3, 'quarter')]
+      ),
+      // Repryza perłowego tematu A
+      composeMeasure(
+        [mn(0, 'E5', 'sixteenth'), mn(0.25, 'D5', 'sixteenth'), mn(0.5, 'C5', 'sixteenth'), mn(0.75, 'D5', 'sixteenth'), mn(1, 'E5', 'quarter'), mn(2, 'G5', 'half')],
+        [mn(0, 'C3', 'eighth'), mn(0.5, 'G3', 'eighth'), mn(1, 'E3', 'eighth'), mn(1.5, 'G3', 'eighth'), mn(2, 'C3', 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'F5', 'sixteenth'), mn(0.25, 'E5', 'sixteenth'), mn(0.5, 'D5', 'sixteenth'), mn(0.75, 'C5', 'sixteenth'), mn(1, 'A4', 'quarter'), mn(2, 'D5', 'quarter'), mn(3, 'C5', 'quarter')],
+        [mn(0, 'F2', 'half'), mn(2, 'D3', 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'B4', 'eighth'), mn(0.5, 'C5', 'eighth'), mn(1, 'D5', 'sixteenth'), mn(1.25, 'E5', 'sixteenth'), mn(1.5, 'F5', 'eighth'), mn(2, 'G5', 'quarter'), mn(3, 'B4', 'quarter')],
         [mn(0, 'G2', 'half'), mn(2, 'G2', 'half')]
       ),
       composeMeasure(
@@ -1247,6 +1604,42 @@ export const EXTRA_MELODIES: MelodyDefinition[] = [
         [mn(0, 'Bb2', 'half'), mn(2, 'A2', 'half')]
       ),
       composeMeasure(
+        [mn(0, 'D4', 'half'), mn(2, 'F4', 'quarter'), mn(3, 'A4', 'quarter')],
+        [mn(0, 'D2', 'eighth'), mn(0.5, 'A2', 'eighth'), mn(1, 'D3', 'quarter'), mn(2, 'D2', 'half')]
+      ),
+      // Część B — dramatyczne wzniesienie w B♭-dur i g-moll
+      composeMeasure(
+        [mn(0, 'F5', 'half'), mn(2, 'E5', 'eighth'), mn(2.5, 'D5', 'eighth'), mn(3, 'C5', 'quarter')],
+        [mn(0, 'Bb2', 'half'), mn(2, 'F2', 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'Bb4', 'quarter', true), mn(1.5, 'A4', 'eighth'), mn(2, 'G4', 'half')],
+        [mn(0, 'G2', 'eighth'), mn(0.5, 'D3', 'eighth'), mn(1, 'G3', 'quarter'), mn(2, 'G2', 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'A4', 'quarter'), mn(1, 'Bb4', 'quarter'), mn(2, 'C5', 'eighth'), mn(2.5, 'Bb4', 'eighth'), mn(3, 'A4', 'quarter')],
+        [mn(0, 'F2', 'half'), mn(2, 'C3', 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'G4', 'half'), mn(2, 'E4', 'quarter')],
+        [mn(0, 'A2', 'half'), mn(2, 'E2', 'quarter')],
+        [mr(3, 'quarter')],
+        [mr(3, 'quarter')]
+      ),
+      // Powrót jesiennej ballady d-moll
+      composeMeasure(
+        [mn(0, 'A4', 'half'), mn(2, 'Bb4', 'quarter', true), mn(3.5, 'A4', 'eighth')],
+        [mn(0, 'D2', 'eighth'), mn(0.5, 'A2', 'eighth'), mn(1, 'D3', 'eighth'), mn(1.5, 'F3', 'eighth'), mn(2, 'D2', 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'G4', 'quarter'), mn(1, 'F4', 'quarter'), mn(2, 'E4', 'eighth'), mn(2.5, 'F4', 'eighth'), mn(3, 'G4', 'quarter')],
+        [mn(0, 'G2', 'half'), mn(2, 'Bb2', 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'F4', 'quarter'), mn(1, 'E4', 'sixteenth'), mn(1.25, 'D4', 'sixteenth'), mn(1.5, 'E4', 'eighth'), mn(2, 'E4', 'quarter'), mn(3, 'C#4', 'quarter')],
+        [mn(0, 'A2', 'half'), mn(2, 'A2', 'half')]
+      ),
+      composeMeasure(
         [mn(0, ['F4', 'A4', 'D5'], 'whole')],
         [mn(0, ['D2', 'A2'], 'whole')]
       ),
@@ -1293,6 +1686,42 @@ export const EXTRA_MELODIES: MelodyDefinition[] = [
         [mn(0, 'D3', 'quarter'), mn(1, 'D2', 'quarter')]
       ),
       composeMeasure(
+        [mn(0, 'B4', 'quarter')],
+        [mn(0, 'G2', 'quarter'), mn(1, 'D3', 'quarter')],
+        [mr(1, 'quarter')]
+      ),
+      // Część B — krople deszczu w wysokim rejestrze
+      composeMeasure(
+        [mn(0, 'G5', 'eighth', true), mn(0.75, 'F#5', 'sixteenth'), mn(1, 'E5', 'eighth'), mn(1.5, 'C5', 'eighth')],
+        [mn(0, 'C3', 'quarter'), mn(1, ['E3', 'G3'], 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'F#5', 'eighth', true), mn(0.75, 'E5', 'sixteenth'), mn(1, 'D5', 'eighth'), mn(1.5, 'B4', 'eighth')],
+        [mn(0, 'G2', 'quarter'), mn(1, ['B2', 'D3'], 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'E5', 'sixteenth'), mn(0.25, 'D5', 'sixteenth'), mn(0.5, 'C5', 'sixteenth'), mn(0.75, 'B4', 'sixteenth'), mn(1, 'A4', 'eighth'), mn(1.5, 'C5', 'eighth')],
+        [mn(0, 'A2', 'quarter'), mn(1, ['E3', 'C4'], 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'D5', 'quarter')],
+        [mn(0, 'D3', 'quarter'), mn(1, 'A2', 'quarter')],
+        [mr(1, 'quarter')]
+      ),
+      // Powrót tematu tańca
+      composeMeasure(
+        [mn(0, 'D5', 'eighth', true), mn(0.75, 'E5', 'sixteenth'), mn(1, 'D5', 'eighth'), mn(1.5, 'B4', 'eighth')],
+        [mn(0, 'G2', 'quarter'), mn(1, ['D3', 'B3'], 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'C5', 'eighth', true), mn(0.75, 'D5', 'sixteenth'), mn(1, 'E5', 'eighth'), mn(1.5, 'C5', 'eighth')],
+        [mn(0, 'C3', 'quarter'), mn(1, ['E3', 'A3'], 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'B4', 'sixteenth'), mn(0.25, 'C5', 'sixteenth'), mn(0.5, 'D5', 'eighth'), mn(1, 'A4', 'eighth'), mn(1.5, 'F#4', 'eighth')],
+        [mn(0, 'D3', 'quarter'), mn(1, 'D2', 'quarter')]
+      ),
+      composeMeasure(
         [mn(0, ['B4', 'G5'], 'half')],
         [mn(0, ['G2', 'D3'], 'half')]
       ),
@@ -1336,6 +1765,42 @@ export const EXTRA_MELODIES: MelodyDefinition[] = [
       composeMeasure(
         [mn(0, 'G#4', 'eighth'), mn(0.5, 'A4', 'eighth'), mn(1, 'B4', 'eighth'), mn(1.5, 'A4', 'quarter'), mn(2.5, 'F#4', 'eighth')],
         [mn(0, 'B2', 'quarter', true), mn(1.5, 'B2', 'quarter', true)]
+      ),
+      composeMeasure(
+        [mn(0, ['G#4', 'B4'], 'half', true)],
+        [mn(0, 'E2', 'eighth'), mn(0.5, 'B2', 'eighth'), mn(1, 'E3', 'eighth'), mn(1.5, 'E2', 'quarter', true)]
+      ),
+      // Część B — łódź wypływa na szerokie wody
+      composeMeasure(
+        [mn(0, ['B4', 'D#5'], 'quarter', true), mn(1.5, ['C#5', 'E5'], 'quarter'), mn(2.5, ['B4', 'D#5'], 'eighth')],
+        [mn(0, 'G#2', 'eighth'), mn(0.5, 'D#3', 'eighth'), mn(1, 'G#3', 'eighth'), mn(1.5, 'C#3', 'quarter', true)]
+      ),
+      composeMeasure(
+        [mn(0, ['A4', 'C#5'], 'quarter'), mn(1, ['G#4', 'B4'], 'eighth'), mn(1.5, ['F#4', 'A4'], 'quarter', true)],
+        [mn(0, 'F#2', 'eighth'), mn(0.5, 'C#3', 'eighth'), mn(1, 'F#3', 'eighth'), mn(1.5, 'B2', 'quarter', true)]
+      ),
+      composeMeasure(
+        [mn(0, 'E5', 'eighth'), mn(0.5, 'D#5', 'eighth'), mn(1, 'C#5', 'eighth'), mn(1.5, 'B4', 'quarter'), mn(2.5, 'G#4', 'eighth')],
+        [mn(0, 'A2', 'quarter', true), mn(1.5, 'E2', 'quarter', true)]
+      ),
+      composeMeasure(
+        [mn(0, 'F#4', 'half', true)],
+        [mn(0, 'B2', 'quarter', true), mn(1.5, 'F#2', 'quarter')],
+        [],
+        [mr(2.5, 'eighth')]
+      ),
+      // Repryza tercji barkaroli
+      composeMeasure(
+        [mn(0, ['G#4', 'B4'], 'quarter', true), mn(1.5, ['A4', 'C#5'], 'quarter'), mn(2.5, ['G#4', 'B4'], 'eighth')],
+        [mn(0, 'E2', 'eighth'), mn(0.5, 'B2', 'eighth'), mn(1, 'E3', 'eighth'), mn(1.5, 'E2', 'eighth'), mn(2, 'B2', 'eighth'), mn(2.5, 'E3', 'eighth')]
+      ),
+      composeMeasure(
+        [mn(0, ['B4', 'D#5'], 'quarter'), mn(1, ['C#5', 'E5'], 'eighth'), mn(1.5, ['B4', 'D#5'], 'quarter', true)],
+        [mn(0, 'A2', 'quarter', true), mn(1.5, 'G#2', 'quarter', true)]
+      ),
+      composeMeasure(
+        [mn(0, ['A4', 'C#5'], 'quarter'), mn(1, ['G#4', 'B4'], 'eighth'), mn(1.5, ['F#4', 'A4'], 'quarter'), mn(2.5, 'F#4', 'eighth')],
+        [mn(0, 'F#2', 'quarter', true), mn(1.5, 'B2', 'quarter', true)]
       ),
       composeMeasure(
         [mn(0, ['G#4', 'E5'], 'half', true)],
@@ -1427,6 +1892,42 @@ export const EXTRA_MELODIES: MelodyDefinition[] = [
       ),
       composeMeasure(
         [mn(0, 'A4', 'eighth'), mn(0.5, 'B4', 'sixteenth'), mn(0.75, 'C#5', 'sixteenth'), mn(1, 'B4', 'quarter'), mn(2, 'G#4', 'quarter')],
+        [mn(0, 'D3', 'quarter'), mn(1, 'E3', 'half')]
+      ),
+      composeMeasure(
+        [mn(0, ['E4', 'A4'], 'half'), mn(2, 'E4', 'quarter')],
+        [mn(0, 'A2', 'eighth'), mn(0.5, 'E3', 'eighth'), mn(1, 'A2', 'half')]
+      ),
+      // Trio — szlachecki epizod w D-dur
+      composeMeasure(
+        [mn(0, 'F#5', 'eighth'), mn(0.5, 'E5', 'sixteenth'), mn(0.75, 'D5', 'sixteenth'), mn(1, 'A4', 'quarter'), mn(2, 'D5', 'quarter')],
+        [mn(0, 'D3', 'quarter'), mn(1, ['A3', 'F#4'], 'quarter'), mn(2, ['A3', 'F#4'], 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'E5', 'eighth'), mn(0.5, 'D5', 'eighth'), mn(1, 'C#5', 'quarter'), mn(2, 'E5', 'quarter')],
+        [mn(0, 'A2', 'quarter'), mn(1, ['E3', 'C#4'], 'quarter'), mn(2, ['E3', 'C#4'], 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'D5', 'eighth'), mn(0.5, 'C#5', 'sixteenth'), mn(0.75, 'B4', 'sixteenth'), mn(1, 'F#4', 'quarter'), mn(2, 'B4', 'quarter')],
+        [mn(0, 'B2', 'quarter'), mn(1, ['F#3', 'D4'], 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'E5', 'half')],
+        [mn(0, 'E2', 'eighth'), mn(0.5, 'B2', 'eighth'), mn(1, 'E3', 'quarter')],
+        [mr(2, 'quarter')],
+        [mr(2, 'quarter')]
+      ),
+      // Powrót uroczystego poloneza
+      composeMeasure(
+        [mn(0, ['A4', 'C#5'], 'eighth'), mn(0.5, 'B4', 'sixteenth'), mn(0.75, 'C#5', 'sixteenth'), mn(1, 'E5', 'quarter'), mn(2, 'A5', 'quarter')],
+        [mn(0, 'A2', 'eighth'), mn(0.5, 'E3', 'eighth'), mn(1, 'A3', 'quarter'), mn(2, ['E3', 'C#4'], 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'F#5', 'eighth'), mn(0.5, 'E5', 'sixteenth'), mn(0.75, 'D5', 'sixteenth'), mn(1, 'C#5', 'quarter'), mn(2, 'B4', 'quarter')],
+        [mn(0, 'D3', 'quarter'), mn(1, 'A2', 'quarter'), mn(2, 'F#2', 'quarter')]
+      ),
+      composeMeasure(
+        [mn(0, 'A4', 'eighth'), mn(0.5, 'B4', 'sixteenth'), mn(0.75, 'C#5', 'sixteenth'), mn(1, 'D5', 'quarter'), mn(2, 'G#4', 'quarter')],
         [mn(0, 'D3', 'quarter'), mn(1, 'E3', 'half')]
       ),
       composeMeasure(
@@ -1612,6 +2113,44 @@ export const EXTRA_MELODIES: MelodyDefinition[] = [
       ),
       composeMeasure(
         [mn(0, 'B4', 'eighth'), mn(0.5, 'A4', 'eighth'), mn(1, 'G4', 'quarter'), mn(2, 'A4', 'quarter'), mn(3, 'F#4', 'quarter')],
+        [mn(0, 'E2', 'half'), mn(2, 'D3', 'half')]
+      ),
+      composeMeasure(
+        [mn(0, ['B4', 'D5'], 'half', true)],
+        [mn(0, 'G2', 'quarter', true), mn(1.5, 'D3', 'quarter', true)],
+        [mr(3, 'quarter')],
+        [mr(3, 'quarter')]
+      ),
+      // Część B — most harmoniczny z synkopami
+      composeMeasure(
+        [mn(0, 'C5', 'quarter'), mn(1, 'E5', 'eighth'), mn(1.5, 'G5', 'quarter'), mn(2.5, 'F#5', 'eighth'), mn(3, 'E5', 'quarter')],
+        [mn(0, 'C3', 'quarter', true), mn(1.5, ['E3', 'B3'], 'quarter'), mn(2.5, 'G2', 'quarter'), mn(3.5, 'G2', 'eighth')]
+      ),
+      composeMeasure(
+        [mn(0, 'D5', 'quarter'), mn(1, 'F#5', 'eighth'), mn(1.5, 'E5', 'quarter'), mn(2.5, 'D5', 'eighth'), mn(3, 'B4', 'quarter')],
+        [mn(0, 'B2', 'quarter', true), mn(1.5, ['D3', 'A3'], 'quarter'), mn(2.5, 'F#2', 'quarter'), mn(3.5, 'F#2', 'eighth')]
+      ),
+      composeMeasure(
+        [mn(0, 'C5', 'eighth'), mn(0.5, 'B4', 'eighth'), mn(1, 'A4', 'quarter'), mn(2, 'G4', 'eighth'), mn(2.5, 'A4', 'eighth'), mn(3, 'Bb4', 'quarter')],
+        [mn(0, 'A2', 'half'), mn(2, 'Eb3', 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'A4', 'half', true)],
+        [mn(0, 'D3', 'quarter', true), mn(1.5, 'A2', 'quarter', true)],
+        [mr(3, 'quarter')],
+        [mr(3, 'quarter')]
+      ),
+      // Powrót do słonecznej bossa novy
+      composeMeasure(
+        [mn(0, 'D5', 'quarter'), mn(1, 'B4', 'eighth'), mn(1.5, 'D5', 'quarter'), mn(2.5, 'F#5', 'eighth'), mn(3, 'D5', 'quarter')],
+        [mn(0, 'G2', 'quarter', true), mn(1.5, ['F#3', 'B3'], 'quarter'), mn(2.5, 'D3', 'quarter'), mn(3.5, 'D3', 'eighth')]
+      ),
+      composeMeasure(
+        [mn(0, 'E5', 'quarter'), mn(1, 'C5', 'eighth'), mn(1.5, 'A4', 'quarter'), mn(2.5, 'C5', 'eighth'), mn(3, 'B4', 'quarter')],
+        [mn(0, 'A2', 'quarter', true), mn(1.5, ['G3', 'C4'], 'quarter'), mn(2.5, 'D3', 'quarter'), mn(3.5, 'D3', 'eighth')]
+      ),
+      composeMeasure(
+        [mn(0, 'A4', 'eighth'), mn(0.5, 'B4', 'eighth'), mn(1, 'C5', 'quarter'), mn(2, 'A4', 'quarter'), mn(3, 'F#4', 'quarter')],
         [mn(0, 'E2', 'half'), mn(2, 'D3', 'half')]
       ),
       composeMeasure(
@@ -1936,6 +2475,42 @@ export const EXTRA_MELODIES: MelodyDefinition[] = [
       composeMeasure(
         [mn(0, 'C5', 'sixteenth'), mn(0.25, 'D5', 'sixteenth'), mn(0.5, 'E5', 'sixteenth'), mn(0.75, 'F5', 'sixteenth'), mn(1, 'G5', 'quarter'), mn(2, 'D5', 'quarter'), mn(3, 'B4', 'quarter')],
         [mn(0, 'E2', 'half'), mn(2, 'G2', 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'C5', 'half'), mn(2, 'E5', 'quarter'), mn(3, 'C5', 'quarter')],
+        [mn(0, 'C3', 'eighth'), mn(0.5, 'G3', 'eighth'), mn(1, 'E3', 'eighth'), mn(1.5, 'G3', 'eighth'), mn(2, 'C3', 'half')]
+      ),
+      // Przetworzenie w klasycznym stylu
+      composeMeasure(
+        [mn(0, 'G5', 'quarter'), mn(1, 'E5', 'eighth'), mn(1.5, 'C5', 'eighth'), mn(2, 'A4', 'quarter'), mn(3, 'F5', 'quarter')],
+        [mn(0, 'A2', 'eighth'), mn(0.5, 'E3', 'eighth'), mn(1, 'C3', 'eighth'), mn(1.5, 'E3', 'eighth'), mn(2, 'F2', 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'E5', 'sixteenth'), mn(0.25, 'D5', 'sixteenth'), mn(0.5, 'C5', 'sixteenth'), mn(0.75, 'B4', 'sixteenth'), mn(1, 'A4', 'quarter'), mn(2, 'D5', 'half')],
+        [mn(0, 'D3', 'eighth'), mn(0.5, 'A3', 'eighth'), mn(1, 'F3', 'eighth'), mn(1.5, 'A3', 'eighth'), mn(2, 'G2', 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'B4', 'eighth'), mn(0.5, 'C5', 'eighth'), mn(1, 'D5', 'eighth'), mn(1.5, 'E5', 'eighth'), mn(2, 'F5', 'eighth'), mn(2.5, 'E5', 'eighth'), mn(3, 'D5', 'quarter')],
+        [mn(0, 'G2', 'half'), mn(2, 'B2', 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'G5', 'half')],
+        [mn(0, 'G2', 'quarter'), mn(1, 'D3', 'quarter')],
+        [mr(2, 'half')],
+        [mr(2, 'half')]
+      ),
+      // Repryza sonatiny i koda
+      composeMeasure(
+        [mn(0, 'C5', 'half'), mn(2, 'E5', 'quarter'), mn(3, 'G5', 'quarter')],
+        [mn(0, 'C3', 'eighth'), mn(0.5, 'G3', 'eighth'), mn(1, 'E3', 'eighth'), mn(1.5, 'G3', 'eighth'), mn(2, 'C3', 'eighth'), mn(2.5, 'G3', 'eighth'), mn(3, 'E3', 'eighth'), mn(3.5, 'G3', 'eighth')]
+      ),
+      composeMeasure(
+        [mn(0, 'A5', 'sixteenth'), mn(0.25, 'G5', 'sixteenth'), mn(0.5, 'F5', 'sixteenth'), mn(0.75, 'E5', 'sixteenth'), mn(1, 'D5', 'quarter'), mn(2, 'F5', 'quarter'), mn(3, 'D5', 'quarter')],
+        [mn(0, 'F2', 'half'), mn(2, 'D3', 'half')]
+      ),
+      composeMeasure(
+        [mn(0, 'E5', 'eighth'), mn(0.5, 'C5', 'eighth'), mn(1, 'D5', 'sixteenth'), mn(1.25, 'E5', 'sixteenth'), mn(1.5, 'F5', 'eighth'), mn(2, 'D5', 'quarter'), mn(3, 'B4', 'quarter')],
+        [mn(0, 'G2', 'half'), mn(2, 'G2', 'half')]
       ),
       composeMeasure(
         [mn(0, ['E4', 'G4', 'C5'], 'whole')],

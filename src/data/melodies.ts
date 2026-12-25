@@ -1,6 +1,7 @@
 import { EXTRA_MELODIES } from './melodiesExtra';
+import { POLISH_CAROLS } from './polishCarols';
 
-export type MelodyDifficulty = 'Łatwa' | 'Średnia' | 'Zaawansowana';
+export type MelodyDifficulty = 'Łatwa' | 'Średnia' | 'Zaawansowana' | 'Kolędy';
 
 export type MelodyKeySignature =
   | 'C Major'
@@ -4114,5 +4115,6 @@ export const MELODIES: MelodyDefinition[] = [
     ],
   },
   ...EXTRA_MELODIES,
+  ...POLISH_CAROLS,
 ];
 
