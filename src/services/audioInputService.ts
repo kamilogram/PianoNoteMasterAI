@@ -53,8 +53,8 @@ export const DEFAULT_MIC_CALIBRATION: MicCalibrationConfig = {
   noiseGateRms: 0.0048,
   minPeakDb: -63,
   minSnrDb: 12.5,
-  secondaryVoiceRatio: 0.11,
-  octaveSuppression: 0.48,
+  secondaryVoiceRatio: 0.16,
+  octaveSuppression: 0.56,
   bassBoostDb: 6.5,
   lastNoiseCalibrationRms: null,
   lastNoiseCalibrationDb: null,
@@ -88,11 +88,11 @@ export const MIC_CALIBRATION_PRESETS: MicCalibrationPreset[] = [
     label: 'Czuły akordy',
     description: 'Wyłapuje cichsze nuty w wielodźwiękach i oktawach',
     patch: {
-      noiseGateRms: 0.0026,
-      minPeakDb: -74,
-      minSnrDb: 9.5,
-      secondaryVoiceRatio: 0.05,
-      octaveSuppression: 0.24,
+      noiseGateRms: 0.0028,
+      minPeakDb: -72,
+      minSnrDb: 10.5,
+      secondaryVoiceRatio: 0.12,
+      octaveSuppression: 0.42,
       bassBoostDb: 7.5
     }
   },
@@ -101,12 +101,12 @@ export const MIC_CALIBRATION_PRESETS: MicCalibrationPreset[] = [
     label: 'Pianino / Bas',
     description: 'Wzmacnia dolny rejestr (C2–G3) przy grze akustycznej',
     patch: {
-      noiseGateRms: 0.0028,
-      minPeakDb: -72,
-      minSnrDb: 9.5,
-      secondaryVoiceRatio: 0.06,
-      octaveSuppression: 0.30,
-      bassBoostDb: 11.0
+      noiseGateRms: 0.0030,
+      minPeakDb: -70,
+      minSnrDb: 10.5,
+      secondaryVoiceRatio: 0.14,
+      octaveSuppression: 0.46,
+      bassBoostDb: 10.5
     }
   },
   {
@@ -1035,18 +1035,18 @@ class AudioInputService {
       const effectivePolyCfg = inChordCollectionWindow
         ? {
             ...cfg,
-            secondaryVoiceRatio: Math.min(cfg.secondaryVoiceRatio, 0.07),
-            minSnrDb: Math.max(8.5, cfg.minSnrDb - 1.5),
-            octaveSuppression: Math.min(cfg.octaveSuppression, 0.28)
+            secondaryVoiceRatio: Math.max(cfg.secondaryVoiceRatio, 0.14),
+            minSnrDb: Math.max(cfg.minSnrDb, 10.5),
+            octaveSuppression: Math.max(cfg.octaveSuppression, 0.48)
           }
         : cfg;
 
       // Allow quiet-RMS tonal bass notes through polyphonic FFT only when SNR is clearly tonal
-      const polyPitches = (passesMainGate || framePeakDb >= cfg.minPeakDb - 5)
+      const polyPitches = (passesMainGate || framePeakDb >= cfg.minPeakDb - 3)
         ? this.detectPolyphonicPitches(
             this.freqDbBuffer,
             sampleRate,
-            passesMainGate ? effectivePolyCfg : { ...effectivePolyCfg, minSnrDb: Math.min(18, effectivePolyCfg.minSnrDb + 2.0) },
+            passesMainGate ? effectivePolyCfg : { ...effectivePolyCfg, minSnrDb: Math.min(19, effectivePolyCfg.minSnrDb + 2.5) },
             passesMainGate && hasExpectedChord ? this.expectedBeatPitches : undefined
           )
         : [];
@@ -1098,19 +1098,27 @@ class AudioInputService {
             // Trust 16384-pt FFT over 4096-pt YIN when YIN locks onto an upper harmonic of a bass note
             framePitches = polyPitches;
             primaryFreq = Math.round(440 * Math.pow(2, (polyMidi - 69) / 12) * 10) / 10;
-          } else if (
-            !isHarmonicMultiple &&
-            framePeakDb >= cfg.minPeakDb &&
-            this.hasSpectralPitchSupport(this.freqDbBuffer, sampleRate, yinPitch, cfg)
-          ) {
-            // Both polyphonic FFT and YIN locked onto two distinct non-harmonic notes simultaneously!
-            framePitches = [polyPitches[0], yinPitch].sort(
-              (a, b) => (this.pitchNameToMidi(a) ?? 0) - (this.pitchNameToMidi(b) ?? 0)
-            );
-            primaryFreq = Math.round(yinFreq * 10) / 10;
+          } else if (yinMidi <= 55 && polyMidi > yinMidi && isHarmonicMultiple) {
+            if (framePeakDb >= cfg.minPeakDb && this.hasSpectralPitchSupport(this.freqDbBuffer, sampleRate, yinPitch, cfg)) {
+              framePitches = [yinPitch];
+              primaryFreq = Math.round(yinFreq * 10) / 10;
+            } else {
+              framePitches = polyPitches;
+              primaryFreq = Math.round(440 * Math.pow(2, (polyMidi - 69) / 12) * 10) / 10;
+            }
           } else {
-            framePitches = [yinPitch];
-            primaryFreq = Math.round(yinFreq * 10) / 10;
+            // Never fabricate a 2-note chord when monophonic YIN disagrees with the 16384-pt FFT detector.
+            // Pick whichever single pitch has stronger spectral fundamental energy.
+            const polyMag = this.getPitchEnergyMag(this.freqDbBuffer, sampleRate, polyPitches[0]);
+            const yinMag = this.getPitchEnergyMag(this.freqDbBuffer, sampleRate, yinPitch);
+            const yinSupported = framePeakDb >= cfg.minPeakDb && this.hasSpectralPitchSupport(this.freqDbBuffer, sampleRate, yinPitch, cfg);
+            if (yinSupported && yinMag >= polyMag * 1.15) {
+              framePitches = [yinPitch];
+              primaryFreq = Math.round(yinFreq * 10) / 10;
+            } else {
+              framePitches = polyPitches;
+              primaryFreq = Math.round(440 * Math.pow(2, (polyMidi - 69) / 12) * 10) / 10;
+            }
           }
         } else {
           framePitches = [yinPitch];
@@ -1168,7 +1176,8 @@ class AudioInputService {
         }
         state.lastPitchMag = pitchMag;
 
-        const requiredFramesForPitch = hasExpectedChord && expectedSet.has(pitch) ? 2 : 3;
+        // Uniform stability window so expected chord notes cannot trigger faster on hammer transients
+        const requiredFramesForPitch = 3;
         if (state.stableCount >= requiredFramesForPitch && state.armed) {
           const minInterval = state.wasReleased ? 80 : 220;
           if (now - state.lastTriggeredTime > minInterval) {
@@ -1237,10 +1246,7 @@ class AudioInputService {
     }
 
     // Only surface pitches in UI once stabilized (prevents 1-2 frame noise flickers)
-    const stablePitches = framePitches.filter(p => {
-      const req = hasExpectedChord && expectedSet.has(p) ? 2 : 3;
-      return (this.pitchStates.get(p)?.stableCount ?? 0) >= req;
-    });
+    const stablePitches = framePitches.filter(p => (this.pitchStates.get(p)?.stableCount ?? 0) >= 3);
     const displayPitches = stablePitches.length > 0 ? stablePitches : [];
     const primaryPitch = displayPitches[0] ?? null;
 
@@ -1499,8 +1505,7 @@ class AudioInputService {
     };
 
     const harmonicWeights = [1.0, 0.65, 0.42, 0.25, 0.14];
-    // Balanced harmonic subtraction prevents over-erasing upper octaves (e.g. C4 above C3, C5 above C4)
-    const subtractCurve = [1.0, 0.65, 0.48, 0.24, 0.16, 0.08];
+    const effectiveOctaveSup = Math.max(cfg.octaveSuppression, 0.50);
     const detectedMidis: number[] = [];
     const detectedSet = new Set<number>();
 
@@ -1514,29 +1519,31 @@ class AudioInputService {
       let bestF1Mag = 0;
       let bestF0 = 0;
 
+      // Do not lower SNR below calibrated threshold on secondary voices; tighten slightly for higher voices
+      const voiceMinSnr = iter <= 1
+        ? cfg.minSnrDb
+        : cfg.minSnrDb + (iter - 1) * 0.5;
+
       for (let midi = 28; midi <= 96; midi++) {
         if (detectedSet.has(midi)) continue;
 
         const f0 = 440 * Math.pow(2, (midi - 69) / 12);
         const p1 = findBestPeak(residual, f0, midi >= 43);
 
-        // In multi-note chords (iter >= 1), hammer noise & shared harmonics slightly reduce local SNR
-        const voiceMinSnr = iter === 0 ? cfg.minSnrDb : Math.max(7.5, cfg.minSnrDb - 1.5);
-
         // Bass mic roll-off compensation (bassBoostFilter already adds gain below 220Hz before FFT)
         const learnedBassOffset = cfg.learnedProfile?.bassSensitivityOffsetDb ?? 0;
-        const baseBassAllowance = midi < 48 ? 4.5 : midi <= 55 ? 2 : 0;
+        const baseBassAllowance = midi < 48 ? 4.0 : midi <= 55 ? 2.0 : 0;
         const bassDbAllowance = midi <= 55
-          ? Math.max(baseBassAllowance, Math.min(10, learnedBassOffset * (midi < 48 ? 0.65 : 0.45)))
+          ? Math.max(baseBassAllowance, Math.min(9, learnedBassOffset * (midi < 48 ? 0.6 : 0.4)))
           : 0;
-        const localMinPeakDb = Math.max(-74, cfg.minPeakDb - bassDbAllowance);
+        const localMinPeakDb = Math.max(-72, cfg.minPeakDb - bassDbAllowance);
 
         let usedBassHarmonicStack = false;
         if (midi >= 50) {
           if (p1.mag <= 0 || p1.snr < voiceMinSnr || freqDb[p1.bin] < localMinPeakDb) continue;
         } else if (midi >= 43) {
-          // Low bass G2..C#3 (98..139 Hz): accept strong fundamental OR clear H2+H3+H4 harmonic stack
-          const hasFund = p1.mag > 0 && p1.snr >= Math.max(7.5, voiceMinSnr - 2.5) && freqDb[p1.bin] >= localMinPeakDb;
+          // Low bass G2..C#3 (98..139 Hz): accept strong fundamental OR clear H2+H3+H4 harmonic stack with real fundamental hint
+          const hasFund = p1.mag > 0 && p1.snr >= Math.max(8.5, voiceMinSnr - 1.5) && freqDb[p1.bin] >= localMinPeakDb;
           if (!hasFund) {
             const p2 = findBestPeak(residual, f0 * 2, true);
             const p3 = findBestPeak(residual, f0 * 3, true);
@@ -1546,12 +1553,12 @@ class AudioInputService {
               p3.bin > 0 ? freqDb[p3.bin] : -140
             );
             const hasStack =
-              p1.snr >= 3.0 &&
+              p1.snr >= 4.0 &&
               bestBassPeakDb >= localMinPeakDb &&
-              p2.snr >= Math.max(8.0, voiceMinSnr - 1.5) &&
+              p2.snr >= voiceMinSnr &&
               p3.snr >= voiceMinSnr &&
-              p3.mag >= p2.mag * 0.16 &&
-              p4.snr >= Math.max(6.0, voiceMinSnr - 3.0);
+              p3.mag >= p2.mag * 0.20 &&
+              p4.snr >= Math.max(7.5, voiceMinSnr - 1.5);
             if (!hasStack) continue;
             usedBassHarmonicStack = true;
           }
@@ -1563,7 +1570,7 @@ class AudioInputService {
           const p5 = findBestPeak(residual, f0 * 5, true);
           const hasSubFundamental =
             p1.mag > 0 &&
-            p1.snr >= Math.max(7.0, voiceMinSnr - 3.0) &&
+            p1.snr >= Math.max(8.0, voiceMinSnr - 2.0) &&
             p1.bin > 0 &&
             freqDb[p1.bin] >= localMinPeakDb;
           const bestBassPeakDb = Math.max(
@@ -1572,10 +1579,10 @@ class AudioInputService {
           );
           const hasBassStack =
             bestBassPeakDb >= localMinPeakDb &&
-            p2.snr >= Math.max(8.0, voiceMinSnr - 1.5) &&
+            p2.snr >= voiceMinSnr &&
             p3.snr >= voiceMinSnr &&
-            p3.mag >= p2.mag * 0.16 &&
-            (p1.snr >= 2.5 || p5.snr >= Math.max(5.5, voiceMinSnr - 4.0) || (p4.snr >= voiceMinSnr && p3.snr >= voiceMinSnr + 1.0));
+            p3.mag >= p2.mag * 0.20 &&
+            (p1.snr >= 3.5 || (p4.snr >= voiceMinSnr && p5.snr >= Math.max(7.5, voiceMinSnr - 2.0)));
           if (!hasSubFundamental && !hasBassStack) continue;
           if (!hasSubFundamental) usedBassHarmonicStack = true;
         }
@@ -1583,8 +1590,11 @@ class AudioInputService {
         let score = 0;
         let matchedHarmonics = 0;
         let positiveHarmonics = 0;
+        let ownH2Mag = 0;
+        let ownH2Snr = 0;
+        let ownH3Mag = 0;
         let ownH3Snr = 0;
-        const harmonicCountSnr = Math.max(6.0, voiceMinSnr - 3.0);
+        const harmonicCountSnr = Math.max(7.0, voiceMinSnr - 2.5);
 
         for (let h = 1; h <= 5; h++) {
           const fh = f0 * h;
@@ -1596,47 +1606,84 @@ class AudioInputService {
             if (pk.snr >= harmonicCountSnr) {
               matchedHarmonics++;
             }
+            if (h === 2) {
+              ownH2Mag = pk.mag;
+              ownH2Snr = pk.snr;
+            }
             if (h === 3) {
+              ownH3Mag = pk.mag;
               ownH3Snr = pk.snr;
             }
           }
         }
 
-        // Compensate bass stack scoring when fundamental <100Hz is heavily attenuated by mic capsule
         if (usedBassHarmonicStack) {
-          score *= 1.35;
+          score *= 1.12;
         }
 
         // High notes (> C6) may only fit 1 harmonic below 4200 Hz
         const minHarmonicsNeeded = f0 * 2 > 4200 ? 1 : 2;
         if (matchedHarmonics < minHarmonicsNeeded) {
-          // Allow a very clear tonal fundamental in a chord when overtones are masked by another note
+          // Allow a solo fundamental ONLY when it is genuinely prominent (never weak overtone scraps)
+          const soloRef = iter >= 1 ? Math.max(globalMaxExcess, topFundamentalMag) : globalMaxExcess;
           const strongSoloFundamental =
             positiveHarmonics >= 1 &&
-            p1.snr >= voiceMinSnr + (iter >= 1 ? 4.5 : 6.5) &&
-            p1.mag >= globalMaxExcess * Math.max(iter >= 1 ? 0.10 : 0.14, cfg.secondaryVoiceRatio);
+            p1.snr >= voiceMinSnr + 7.5 &&
+            p1.mag >= soloRef * (iter >= 1 ? 0.35 : 0.25);
           if (!strongSoloFundamental) continue;
         }
         if (minHarmonicsNeeded === 1 && p1.snr < voiceMinSnr + 3.0) continue;
 
-        // Tunable octave overtone protection:
-        if (detectedSet.has(midi - 12)) {
-          const rawP1 = findBestPeak(excessMag, f0, midi >= 43);
-          const rawH3 = f0 * 3 <= 4200 ? findBestPeak(excessMag, f0 * 3, true) : { bin: -1, mag: 0, snr: 0 };
-          const minOctaveSnr = 8.0 + cfg.octaveSuppression * 8.0;
-          const minOctaveMagRatio = 0.04 + cfg.octaveSuppression * 0.44;
-          const minH3Snr = 4.0 + cfg.octaveSuppression * 10.0;
-          const h3FallbackRatio = 0.12 + cfg.octaveSuppression * 0.72;
-          const lowerMidi = midi - 12;
+        // Overtone-multiple protection against ALL already-detected lower notes (+12, +19, +24, +28)
+        let blockedAsOvertone = false;
+        for (const lowerMidi of detectedMidis) {
+          if (lowerMidi >= midi) continue;
+          const diff = midi - lowerMidi;
+          if (diff !== 12 && diff !== 19 && diff !== 24 && diff !== 28) continue;
+
           const lowerF0 = 440 * Math.pow(2, (lowerMidi - 69) / 12);
           const lowerPeak = findBestPeak(excessMag, lowerF0, lowerMidi >= 43);
           const lowerH2 = lowerMidi <= 55 ? findBestPeak(excessMag, lowerF0 * 2, true) : { bin: -1, mag: 0, snr: 0 };
-          const refLowerMag = Math.max(topFundamentalMag, lowerPeak.mag, lowerH2.mag * 0.75);
+          const refLowerMag = Math.max(topFundamentalMag * 0.65, lowerPeak.mag, lowerH2.mag * 0.72);
 
-          if (p1.snr < minOctaveSnr || p1.mag < refLowerMag * minOctaveMagRatio) continue;
-          const effectiveH3Snr = Math.max(ownH3Snr, cfg.octaveSuppression <= 0.45 ? rawH3.snr : 0);
-          if (effectiveH3Snr < minH3Snr && Math.max(p1.mag, rawP1.mag * 0.5) < refLowerMag * h3FallbackRatio) continue;
+          if (diff === 12) {
+            // Octave (H2 of lowerMidi): require strong residual fundamental AND independent H3 (H6 of lowerMidi)
+            const minOctaveSnr = Math.max(voiceMinSnr, 8.0 + effectiveOctaveSup * 8.0);
+            const minOctaveMagRatio = 0.04 + effectiveOctaveSup * 0.44;
+            const minH3Snr = 4.0 + effectiveOctaveSup * 10.0;
+            const h3FallbackRatio = 0.20 + effectiveOctaveSup * 0.65;
+            if (p1.snr < minOctaveSnr || p1.mag < refLowerMag * minOctaveMagRatio) {
+              blockedAsOvertone = true;
+              break;
+            }
+            const hasIndependentH3 = ownH3Snr >= minH3Snr && ownH3Mag >= refLowerMag * 0.08;
+            if (!hasIndependentH3 && p1.mag < refLowerMag * h3FallbackRatio) {
+              blockedAsOvertone = true;
+              break;
+            }
+          } else {
+            // Twelfth (+19 = H3), double octave (+24 = H4), major 17th (+28 = H5):
+            // Their fundamental sits directly on a strong upper harmonic of lowerMidi, while their own H2
+            // sits on H6/H8/H10 of lowerMidi (very weak for a single struck note).
+            const minOvertoneSnr = Math.max(voiceMinSnr + 0.5, 11.5);
+            const minMagRatio = diff === 19
+              ? 0.20 + effectiveOctaveSup * 0.22
+              : 0.16 + effectiveOctaveSup * 0.20;
+            if (p1.snr < minOvertoneSnr || p1.mag < refLowerMag * minMagRatio) {
+              blockedAsOvertone = true;
+              break;
+            }
+            const hasIndependentH2 =
+              ownH2Snr >= Math.max(8.5, voiceMinSnr - 1.5) &&
+              ownH2Mag >= p1.mag * 0.18 &&
+              ownH2Mag >= refLowerMag * 0.08;
+            if (!hasIndependentH2 && p1.mag < refLowerMag * (0.42 + effectiveOctaveSup * 0.28)) {
+              blockedAsOvertone = true;
+              break;
+            }
+          }
         }
+        if (blockedAsOvertone) continue;
 
         // If sub-octave (midi - 12) has NOT been picked yet and shows either a strong fundamental OR strong bass odd-harmonic H3 (3*f0_sub), favor the lower root!
         const subMidi = midi - 12;
@@ -1667,37 +1714,46 @@ class AudioInputService {
         topScore = bestScore;
         topFundamentalMag = Math.max(bestF1Mag, globalMaxExcess * 0.15);
       } else {
-        // Configurable dynamic range cutoff for quieter chord voices
-        if (bestScore < topScore * cfg.secondaryVoiceRatio) break;
+        // Prevent weak harmonic residuals from masquerading as extra chord voices
+        const effectiveSecondaryRatio = Math.max(
+          cfg.secondaryVoiceRatio,
+          iter === 1 ? 0.16 : 0.22
+        );
+        if (bestScore < topScore * effectiveSecondaryRatio) break;
       }
 
       detectedMidis.push(bestMidi);
       detectedSet.add(bestMidi);
 
       // Subtract matched harmonic template from residual spectrum
-      // Blend generic template with learned instrument harmonic profile (if calibrated for this register)
+      // Stronger default subtraction reduces phantom H2/H3/H4/H5 residuals on single struck piano notes
       const p2Est = findBestPeak(residual, bestF0 * 2, true);
+      const p3Est = findBestPeak(residual, bestF0 * 3, true);
       const refMag = bestF1Mag > 0 ? bestF1Mag : p2Est.mag * 0.9;
-      const isMicAttenuatedBass = (bestMidi < 48 || bestF1Mag <= 0) && p2Est.mag > refMag * 1.25;
+      // Only treat elevated H2 as mic bass roll-off when f1 is missing OR H3 is also elevated relative to f1;
+      // in real octave chords (e.g. C3+C4, G3+G4), the upper note boosts H2 without elevating H3 of the lower note.
+      const isMicAttenuatedBass =
+        bestF1Mag <= 0 ||
+        (bestMidi <= 55 && p2Est.mag > refMag * 1.25 && p3Est.mag >= refMag * 0.80);
       const refHarmonicMag = isMicAttenuatedBass
         ? Math.max(refMag, p2Est.mag * 1.05)
         : refMag;
       const baseCurve = isMicAttenuatedBass
-        ? [1.0, 0.80, 0.54, 0.34, 0.20, 0.12]
-        : [1.0, 0.56, 0.38, 0.20, 0.13, 0.06];
+        ? [1.0, 0.88, 0.66, 0.42, 0.26, 0.15]
+        : [1.0, 0.72, 0.52, 0.32, 0.20, 0.10];
       const learnedRatios = bestMidi < 48
         ? cfg.learnedProfile?.bassHarmonicRatios
         : bestMidi <= 55
           ? (cfg.learnedProfile?.midHarmonicRatios ?? cfg.learnedProfile?.bassHarmonicRatios)
           : cfg.learnedProfile?.midHarmonicRatios;
-      const h2MaxSub = isMicAttenuatedBass ? 0.86 : 0.62;
+      const h2MaxSub = isMicAttenuatedBass ? 0.92 : 0.78;
       const overtoneSubCurve = learnedRatios && learnedRatios.length >= 4
         ? [
             1.0,
-            clamp(baseCurve[1] * 0.45 + learnedRatios[0] * 0.55, 0.28, h2MaxSub),
-            clamp(baseCurve[2] * 0.45 + learnedRatios[1] * 0.55, 0.16, 0.66),
-            clamp(baseCurve[3] * 0.45 + learnedRatios[2] * 0.55, 0.08, 0.44),
-            clamp(baseCurve[4] * 0.45 + learnedRatios[3] * 0.55, 0.05, 0.28),
+            clamp(baseCurve[1] * 0.45 + learnedRatios[0] * 0.55, 0.38, h2MaxSub),
+            clamp(baseCurve[2] * 0.45 + learnedRatios[1] * 0.55, 0.24, 0.74),
+            clamp(baseCurve[3] * 0.45 + learnedRatios[2] * 0.55, 0.14, 0.50),
+            clamp(baseCurve[4] * 0.45 + learnedRatios[3] * 0.55, 0.08, 0.34),
             baseCurve[5]
           ]
         : baseCurve;
@@ -1715,17 +1771,20 @@ class AudioInputService {
             if (idx < 2 || idx > maxBin) continue;
             // Only cancel bins belonging to the same peak lobe (preserve separate adjacent semitone peaks)
             if (offset !== 0 && freqDb[idx] > centerDb) continue;
-            const lobeScale = offset === 0 ? 1.0 : Math.abs(offset) === 1 ? 0.82 : 0.45;
+            const lobeScale = offset === 0 ? 1.0 : Math.abs(offset) === 1 ? 0.85 : 0.48;
             residual[idx] = Math.max(0, residual[idx] - subAmp * lobeScale);
           }
         }
       }
     }
 
-    // 4. Target-Guided Chord Verification:
-    // When practicing a multi-note beat, verify expected chord voices directly in the unsubtracted spectrum
-    // so shared harmonics (octaves/fifths) or louder companion hands do not mask valid chord notes.
-    if (expectedChordPitches && expectedChordPitches.length >= 2) {
+    // 4. Conservative Residual-Only Target-Guided Chord Verification:
+    // Only rescues slightly masked expected voices when:
+    // - At least one expected chord note was ALREADY cleanly detected blindly.
+    // - ZERO unexpected (wrong) notes were detected blindly (wrong keys immediately abort rescue).
+    // - The candidate voice still has strong independent energy in the RESIDUAL spectrum
+    //   (never unsubtracted excessMag, so a single struck note's overtones cannot rescue expected notes).
+    if (expectedChordPitches && expectedChordPitches.length >= 2 && detectedMidis.length >= 1) {
       const expectedMidis = Array.from(
         new Set(
           expectedChordPitches
@@ -1736,11 +1795,12 @@ class AudioInputService {
 
       if (expectedMidis.length >= 2) {
         const expectedMidiSet = new Set(expectedMidis);
+        const detectedExpectedCount = detectedMidis.filter(m => expectedMidiSet.has(m)).length;
 
-        // Allow harmonic octave/twelfth artifacts of expected bass notes not to falsely trigger foreign-note guard
-        const isAllowedOvertoneArtifact = (midi: number): boolean => {
-          for (const em of expectedMidis) {
-            if (em <= 55 && (midi === em + 12 || midi === em + 19)) {
+        // Only allow harmonic octave/twelfth artifact exemptions for bass notes that were ACTUALLY detected
+        const isArtifactOfDetectedExpectedBass = (midi: number): boolean => {
+          for (const dm of detectedMidis) {
+            if (expectedMidiSet.has(dm) && dm <= 55 && (midi === dm + 12 || midi === dm + 19)) {
               return true;
             }
           }
@@ -1748,110 +1808,83 @@ class AudioInputService {
         };
 
         const foreignBlindMidis = detectedMidis.filter(
-          m => !expectedMidiSet.has(m) && !isAllowedOvertoneArtifact(m)
+          m => !expectedMidiSet.has(m) && !isArtifactOfDetectedExpectedBass(m)
         );
 
-        let maxExpectedFundMag = 0;
-        const verifiedExpectedMidis: number[] = [];
+        // Strict guard: never rescue expected chord notes if blind MP heard a wrong note OR missed the whole chord
+        if (detectedExpectedCount >= 1 && foreignBlindMidis.length === 0) {
+          const verifiedCandidates: Array<{ midi: number; mag: number }> = [];
 
-        for (const em of expectedMidis) {
-          if (detectedSet.has(em)) {
+          for (const em of expectedMidis) {
+            if (detectedSet.has(em)) continue;
+
             const ef0 = 440 * Math.pow(2, (em - 69) / 12);
-            const p1Raw = findBestPeak(excessMag, ef0, em >= 43);
-            if (p1Raw.mag > maxExpectedFundMag) maxExpectedFundMag = p1Raw.mag;
-            continue;
-          }
+            const p1 = findBestPeak(residual, ef0, em >= 43);
+            const p2 = findBestPeak(residual, ef0 * 2, true);
+            const p3 = findBestPeak(residual, ef0 * 3, true);
 
-          const ef0 = 440 * Math.pow(2, (em - 69) / 12);
-          const p1 = findBestPeak(excessMag, ef0, em >= 43);
-          const p2 = findBestPeak(excessMag, ef0 * 2, true);
-          const p3 = findBestPeak(excessMag, ef0 * 3, true);
-          const p4 = findBestPeak(excessMag, ef0 * 4, true);
+            const learnedBassOffset = cfg.learnedProfile?.bassSensitivityOffsetDb ?? 0;
+            const baseBassAllowance = em < 48 ? 4.0 : em <= 55 ? 2.0 : 0;
+            const bassDbAllowance = em <= 55
+              ? Math.max(baseBassAllowance, Math.min(9, learnedBassOffset * 0.6))
+              : 0;
+            const localMinPeakDb = Math.max(-72, cfg.minPeakDb - bassDbAllowance);
+            const rescueMinSnr = Math.max(10.0, cfg.minSnrDb - 1.0);
 
-          const learnedBassOffset = cfg.learnedProfile?.bassSensitivityOffsetDb ?? 0;
-          const baseBassAllowance = em < 48 ? 5.5 : em <= 55 ? 3 : 1;
-          const bassDbAllowance = em <= 55
-            ? Math.max(baseBassAllowance, Math.min(11, learnedBassOffset * 0.7))
-            : baseBassAllowance;
-          const localMinPeakDb = Math.max(-75, cfg.minPeakDb - bassDbAllowance);
-
-          let hasSupport = false;
-          if (em >= 50) {
-            const hasFund = p1.mag > 0 && p1.bin > 0 && freqDb[p1.bin] >= localMinPeakDb && p1.snr >= Math.max(7.5, cfg.minSnrDb - 4.0);
-            const hasOvertones = p2.snr >= 4.5 || p3.snr >= 4.5 || p1.snr >= Math.max(9.5, cfg.minSnrDb - 1.5);
-            hasSupport = hasFund && hasOvertones;
-          } else {
-            const hasFund = p1.mag > 0 && p1.bin > 0 && freqDb[p1.bin] >= localMinPeakDb && p1.snr >= Math.max(6.5, cfg.minSnrDb - 4.5) && (p2.snr >= 4.0 || p3.snr >= 4.0 || p1.snr >= cfg.minSnrDb);
-            const bestBassDb = Math.max(p2.bin > 0 ? freqDb[p2.bin] : -140, p3.bin > 0 ? freqDb[p3.bin] : -140);
-            const hasBassStack =
-              bestBassDb >= localMinPeakDb &&
-              p2.snr >= Math.max(7.0, cfg.minSnrDb - 4.0) &&
-              p3.snr >= Math.max(6.5, cfg.minSnrDb - 4.5) &&
-              p3.mag >= p2.mag * 0.14 &&
-              (p1.snr >= 2.0 || p4.snr >= 5.0);
-            hasSupport = hasFund || hasBassStack;
-          }
-
-          // If lower octave (em - 12) is expected or detected, demand real upper-octave energy so C3 alone doesn't auto-credit C4
-          if (hasSupport && (expectedMidiSet.has(em - 12) || detectedSet.has(em - 12))) {
-            const lowerF0 = ef0 * 0.5;
-            const lowerP1 = findBestPeak(excessMag, lowerF0, em - 12 >= 43);
-            const lowerH2 = em - 12 <= 55 ? findBestPeak(excessMag, lowerF0 * 2, true) : { bin: -1, mag: 0, snr: 0 };
-            const lowerRef = Math.max(topFundamentalMag, lowerP1.mag, lowerH2.mag * 0.75);
-            const hasIndependentOctave =
-              p1.snr >= Math.max(9.5, cfg.minSnrDb - 2.5) &&
-              (p1.mag >= lowerRef * 0.30 || (p3.snr >= 6.8 && p1.mag >= lowerRef * 0.18));
-            if (!hasIndependentOctave) {
-              hasSupport = false;
+            let hasSupport = false;
+            if (em >= 50) {
+              const hasFund =
+                p1.mag > 0 &&
+                p1.bin > 0 &&
+                freqDb[p1.bin] >= localMinPeakDb &&
+                p1.snr >= rescueMinSnr &&
+                p1.mag >= topFundamentalMag * 0.16;
+              const hasOvertones = p2.snr >= 6.5 || p3.snr >= 6.5;
+              hasSupport = hasFund && hasOvertones;
+            } else {
+              const hasFund =
+                p1.mag > 0 &&
+                p1.bin > 0 &&
+                freqDb[p1.bin] >= localMinPeakDb &&
+                p1.snr >= Math.max(9.0, rescueMinSnr - 1.0) &&
+                p1.mag >= topFundamentalMag * 0.14 &&
+                (p2.snr >= 6.5 || p3.snr >= 6.5);
+              hasSupport = hasFund;
             }
-          }
 
-          if (!hasSupport && cfg.soundBindings && cfg.soundBindings.length > 0) {
-            const emName = this.midiToPitchName(em);
-            const binding = cfg.soundBindings.find(b => b.targetPitch === emName);
-            if (binding && binding.peaks.length > 0) {
-              let matchedPeaks = 0;
-              let bestBindSnr = 0;
-              for (const bpk of binding.peaks) {
-                const bRes = findBestPeak(excessMag, bpk.freqHz, false);
-                if (bRes.mag > 0 && bRes.snr >= 6.5) {
-                  matchedPeaks++;
-                  if (bRes.snr > bestBindSnr) bestBindSnr = bRes.snr;
+            // Overtone-multiple guard against all already-detected lower notes
+            if (hasSupport) {
+              for (const dm of detectedMidis) {
+                if (dm >= em) continue;
+                const diff = em - dm;
+                if (diff !== 12 && diff !== 19 && diff !== 24 && diff !== 28) continue;
+                const lowerF0 = 440 * Math.pow(2, (dm - 69) / 12);
+                const lowerP1 = findBestPeak(excessMag, lowerF0, dm >= 43);
+                const lowerH2 = dm <= 55 ? findBestPeak(excessMag, lowerF0 * 2, true) : { bin: -1, mag: 0, snr: 0 };
+                const lowerRef = Math.max(topFundamentalMag * 0.65, lowerP1.mag, lowerH2.mag * 0.72);
+                const hasIndependentUpper =
+                  diff === 12
+                    ? p1.snr >= Math.max(rescueMinSnr, 11.5) && (p1.mag >= lowerRef * 0.36 || (p3.snr >= 8.5 && p1.mag >= lowerRef * 0.24))
+                    : p1.snr >= Math.max(rescueMinSnr + 0.5, 12.0) && p2.snr >= 8.0 && p2.mag >= p1.mag * 0.18 && p1.mag >= lowerRef * 0.28;
+                if (!hasIndependentUpper) {
+                  hasSupport = false;
+                  break;
                 }
               }
-              const minBindPeaks = binding.peaks.length >= 3 ? 2 : 1;
-              if (matchedPeaks >= minBindPeaks && bestBindSnr >= 8.0) {
-                hasSupport = true;
-              }
+            }
+
+            if (hasSupport) {
+              verifiedCandidates.push({ midi: em, mag: p1.mag });
             }
           }
 
-          if (hasSupport) {
-            verifiedExpectedMidis.push(em);
-            const voiceRef = p1.mag > 0 ? p1.mag : p2.mag * 0.85;
-            if (voiceRef > maxExpectedFundMag) maxExpectedFundMag = voiceRef;
-          }
-        }
-
-        // Foreign-note guard: only apply target-guided rescue if no loud wrong note dominates the chord
-        let foreignPeakDominates = false;
-        if (foreignBlindMidis.length > 0 && verifiedExpectedMidis.length > 0) {
-          let maxForeignMag = 0;
-          for (const fm of foreignBlindMidis) {
-            const ff0 = 440 * Math.pow(2, (fm - 69) / 12);
-            const fp1 = findBestPeak(excessMag, ff0, fm >= 43);
-            if (fp1.mag > maxForeignMag) maxForeignMag = fp1.mag;
-          }
-          if (maxForeignMag > maxExpectedFundMag * 0.90 && detectedMidis.every(m => !expectedMidiSet.has(m))) {
-            foreignPeakDominates = true;
-          }
-        }
-
-        if (!foreignPeakDominates && verifiedExpectedMidis.length > 0) {
-          for (const vm of verifiedExpectedMidis) {
-            if (!detectedSet.has(vm)) {
-              detectedMidis.push(vm);
-              detectedSet.add(vm);
+          // Cap rescued voices so blind confirmation always anchors the chord
+          const maxRescues = Math.min(2, detectedExpectedCount);
+          verifiedCandidates.sort((a, b) => b.mag - a.mag);
+          for (const cand of verifiedCandidates.slice(0, maxRescues)) {
+            if (!detectedSet.has(cand.midi)) {
+              detectedMidis.push(cand.midi);
+              detectedSet.add(cand.midi);
             }
           }
         }
