@@ -1,3 +1,4 @@
+import { KEYBOARD_COLLECTION } from './keyboardCollection';
 import { EXTRA_MELODIES } from './melodiesExtra';
 import { POLISH_CAROLS } from './polishCarols';
 
@@ -4116,5 +4117,6 @@ export const MELODIES: MelodyDefinition[] = [
   },
   ...EXTRA_MELODIES,
   ...POLISH_CAROLS,
+  ...KEYBOARD_COLLECTION,
 ];
 
