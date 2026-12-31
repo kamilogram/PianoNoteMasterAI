@@ -2,7 +2,8 @@ name: Deploy React site to Pages
 
 on:
   push:
-    branches: ["main"] # Uruchom po każdym pushu na gałąź main
+    branches: ["feature/keyboard-90-melodies"]
+    paths: [".github/workflows/deploy.yml"]
   workflow_dispatch: # Pozwala uruchomić deploy ręcznie w zakładce Actions
 
 permissions:
